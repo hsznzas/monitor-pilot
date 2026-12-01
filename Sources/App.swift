@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         USBWatch.shared.start()
+        Updater.shared.start()
         NSAppleEventManager.shared().setEventHandler(
             self, andSelector: #selector(handleURL(_:reply:)),
             forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
@@ -51,6 +52,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             default:
                 if let n = Int(arg) { store.setWhitePoint(on: true, level: n) } else { store.note("Unknown link \(text)") }
             }
+        case "update":
+            // monitorpilot://update  checks GitHub and installs a newer version if there is one
+            Task { await Updater.shared.check(); await Updater.shared.install() }
         case "input":
             if let v = Int(url.lastPathComponent, radix: 16) { store.switchInput(to: v, label: url.lastPathComponent) }
         default: store.note("Unknown link \(text)")
@@ -152,6 +156,22 @@ enum CLI {
             for p in problems { print("PROBLEM @\(p.id): \(p.title) — \(p.explanation) Neighbors: \(p.neighbors.joined(separator: ", "))") }
             return 0
         }
+        if args[0] == "version" {
+            print(UpdateEngine.currentVersion)
+            return 0
+        }
+        if args[0] == "update" {
+            return runUpdate(install: args.count > 1 && args[1] == "install")
+        }
+        if args[0] == "ethernet" {
+            let r = Ethernet.report()
+            for f in r.findings { print("- " + f) }
+            print("Internet uses: \(r.name(of: r.primaryInterface)), router \(r.router ?? "none")")
+            for p in r.ports {
+                print("\(p.fromMonitor ? "[monitor]" : "[mac]    ") \(p.id)  \(p.name)  \(p.speedText)  \(p.ipv4.joined(separator: ", "))  \(p.usbCapText ?? "")")
+            }
+            return 0
+        }
         if args[0] == "devices" {
             for d in Connections.usbDevices() {
                 print((d.viaMonitor ? "[monitor] " : "[mac]     ") + d.name + "  —  " + d.detail)
@@ -245,8 +265,36 @@ enum CLI {
         return 0
     }
 
+    /// update: says whether GitHub has a newer version. update install: installs it in place.
+    static func runUpdate(install: Bool) -> Int32 {
+        final class Box: @unchecked Sendable { var code: Int32 = 0 }
+        let done = DispatchSemaphore(value: 0)
+        let box = Box()
+        Task.detached {
+            do {
+                let r = try await UpdateEngine.latestRelease()
+                let current = UpdateEngine.currentVersion
+                guard UpdateEngine.isNewer(r.version, than: current) else {
+                    print("Up to date (\(current); latest on GitHub is \(r.version))")
+                    done.signal(); return
+                }
+                print("Version \(r.version) is available (you have \(current))")
+                if install {
+                    let v = try await UpdateEngine.install(r) { print($0) }
+                    print("Installed \(v) at \(Bundle.main.bundlePath). Quit and reopen Monitor Pilot to use it.")
+                }
+            } catch {
+                fputs("error: \(error.localizedDescription)\n", stderr)
+                box.code = 1
+            }
+            done.signal()
+        }
+        done.wait()
+        return box.code
+    }
+
     static func usage() -> Int32 {
-        fputs("usage: MonitorPilot caps | dump | devices | cables | ports | refresh [label] | usb-map | watch <seconds> | get <hex code> | set <hex code> <value>\n", stderr)
+        fputs("usage: MonitorPilot caps | dump | devices | cables | ports | refresh [label] | usb-map | ethernet | version | update [install] | watch <seconds> | get <hex code> | set <hex code> <value>\n", stderr)
         return 2
     }
 }

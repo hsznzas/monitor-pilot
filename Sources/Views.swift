@@ -81,6 +81,7 @@ struct QuickPanel: View {
                 Spacer()
                 if store.busy { ProgressView().controlSize(.small) }
             }
+            UpdateBanner()
             VCPSlider(code: 0x10, icon: "sun.max")
             VCPSlider(code: 0x12, icon: "circle.lefthalf.filled")
             if store.caps?.supports(0x62) == true { VCPSlider(code: 0x62, icon: "speaker.wave.2") }
@@ -120,7 +121,7 @@ struct QuickPanel: View {
 
 enum Page: String, CaseIterable, Identifiable {
     case overview = "Overview", controls = "Controls", scenes = "Scenes"
-    case connections = "Connections", refreshCheck = "Refresh rate", usbMap = "USB map", kvm = "KVM", arrange = "Arrange", automation = "Automation"
+    case connections = "Connections", refreshCheck = "Refresh rate", usbMap = "USB map", ethernet = "Ethernet", kvm = "KVM", arrange = "Arrange", automation = "Automation"
     case allCodes = "All codes", log = "Log"
 
     var id: String { rawValue }
@@ -133,6 +134,7 @@ enum Page: String, CaseIterable, Identifiable {
         case .connections: return "cable.connector"
         case .refreshCheck: return "speedometer"
         case .usbMap: return "point.3.connected.trianglepath.dotted"
+        case .ethernet: return "network"
         case .kvm: return "arrow.left.arrow.right"
         case .arrange: return "rectangle.split.3x1"
         case .automation: return "wand.and.stars"
@@ -143,7 +145,7 @@ enum Page: String, CaseIterable, Identifiable {
 
     static let groups: [(String, [Page])] = [
         ("Monitor", [.overview, .controls, .scenes]),
-        ("Desk", [.connections, .refreshCheck, .usbMap, .kvm, .arrange, .automation]),
+        ("Desk", [.connections, .refreshCheck, .usbMap, .ethernet, .kvm, .arrange, .automation]),
         ("Advanced", [.allCodes, .log]),
     ]
 }
@@ -185,6 +187,7 @@ struct MainWindow: View {
         case .connections: ConnectionsTab()
         case .refreshCheck: RefreshCheckTab()
         case .usbMap: USBMapTab()
+        case .ethernet: EthernetTab()
         case .kvm: KVMTab()
         case .arrange: ArrangeTab()
         case .automation: AutomationTab()
@@ -245,6 +248,7 @@ struct OverviewTab: View {
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
                     }
                 }
+                UpdateBox()
                 if let t = store.lastRefresh {
                     Text("Last read \(t.formatted(date: .omitted, time: .standard))").font(.caption).foregroundStyle(.secondary)
                 }

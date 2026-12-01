@@ -18,6 +18,10 @@ Silicon, and works with most monitors that support DDC/CI.
   monitor what it is receiving, not just what macOS thinks it is sending.
 - **USB map**: shows what is plugged into what through the monitor's hub, which mic macOS is using,
   and logs real USB disconnects, so you can tell a hub problem from a wireless one.
+- **Ethernet**: shows whether the monitor's Ethernet port is on this Mac, its link speed and
+  address, and whether the monitor has it locked to one computer.
+- **Updates**: the app checks GitHub and updates itself in place. Every download is checked against
+  a signature before it is installed.
 - **Connections, Arrange, Automation**: cable checks, window layouts, and rules that run on their own.
 
 ## Install
@@ -28,6 +32,25 @@ macOS 14 or later.
 
 The app is not notarised by Apple, so the first launch is blocked. Open it once, then go to
 **System Settings › Privacy & Security** and click **Open Anyway**.
+
+## Updating
+
+Version 1.2 and later update themselves. Open **Overview › App version & updates** and click
+**Check now** / **Update now**, or let it check on its own. You can also run
+`/Applications/MonitorPilot.app/Contents/MacOS/MonitorPilot update install` or open
+`monitorpilot://update`.
+
+Coming from 1.1 or earlier, install 1.2 once by hand (download, unzip, replace the old app).
+
+## Releasing (maintainer)
+
+```bash
+./release.sh 1.3 "What changed"
+```
+
+It builds, zips, signs the zip with the release key in the Keychain, tags, pushes, and publishes the
+GitHub release. Installed copies pick it up from there. Without the key (`tools/release-sign.swift`)
+a release can't be signed, and the app refuses unsigned updates.
 
 ## Build from source
 
@@ -52,7 +75,7 @@ Run it with no arguments to see every command.
 
 ## Links
 
-`monitorpilot://switch`, `toggle`, `home`, `window`, `whitepoint/on|off|toggle|<percent>` and
+`monitorpilot://switch`, `toggle`, `home`, `window`, `update`, `whitepoint/on|off|toggle|<percent>` and
 `input/<hex>` work from Raycast,
 Shortcuts or a Stream Deck.
 
