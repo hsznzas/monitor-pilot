@@ -166,6 +166,9 @@ enum CLI {
         if args[0] == "ethernet" {
             let r = Ethernet.report()
             for f in r.findings { print("- " + f) }
+            print("Thunderbolt link to the Dell: \(r.thunderboltToMonitor ? "yes" : "no")")
+            print("Monitor's USB here: \(r.monitorUSB.text)")
+            print("Keyboard and mouse hub here: \(r.deskUSBHere ? "yes" : "no")")
             print("Internet uses: \(r.name(of: r.primaryInterface)), router \(r.router ?? "none")")
             for p in r.ports {
                 print("\(p.fromMonitor ? "[monitor]" : "[mac]    ") \(p.id)  \(p.name)  \(p.speedText)  \(p.ipv4.joined(separator: ", "))  \(p.usbCapText ?? "")")

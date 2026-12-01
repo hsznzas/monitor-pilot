@@ -39,12 +39,29 @@ struct WiredPort: Identifiable {
     }
 }
 
+/// How much of the monitor's USB reaches this Mac.
+enum MonitorUSBLink {
+    case fast       // the fast (5–10 Gb/s) half is here; the Ethernet chip lives on it
+    case slowOnly   // only the USB 2 half is here
+    case none
+
+    var text: String {
+        switch self {
+        case .fast: return "Fast USB (5–10 Gb/s)"
+        case .slowOnly: return "Slow USB only (USB 2)"
+        case .none: return "Not on this Mac"
+        }
+    }
+}
+
 /// Facts about wired networking, read fresh each call. Nothing here changes any setting.
 struct EthernetReport {
     let ports: [WiredPort]
     let primaryInterface: String?   // what macOS uses for the internet right now
     let router: String?
     let deskUSBHere: Bool           // the monitor's keyboard/mouse hub (with its control chip) is on this Mac
+    let monitorUSB: MonitorUSBLink
+    let thunderboltToMonitor: Bool  // a Dell shows up on this Mac's Thunderbolt / USB4 bus
 
     var monitorPort: WiredPort? { ports.first { $0.fromMonitor } }
 
@@ -58,7 +75,7 @@ struct EthernetReport {
     var findings: [String] {
         var out: [String] = []
         guard let m = monitorPort else {
-            out.append("The monitor's Ethernet is not on this Mac right now. It goes to whichever computer holds the monitor's USB, unless it is locked to one computer in the monitor's menu.")
+            out.append(contentsOf: missingReasons)
             return out
         }
         if !m.linkUp {
@@ -78,16 +95,37 @@ struct EthernetReport {
         }
         return out
     }
+
+    /// Why the monitor's port is not here, from what this Mac can see.
+    private var missingReasons: [String] {
+        switch monitorUSB {
+        case .fast:
+            return ["This Mac has the monitor's fast USB, but the monitor is sending its Ethernet to another computer. Check the Ethernet option in the monitor's menu under USB."]
+        case .slowOnly where thunderboltToMonitor:
+            return ["This Mac is linked to the monitor by Thunderbolt, but only the slow half of the monitor's USB came up (USB 2). The monitor's Ethernet sits on the fast half, so it can't reach this Mac.",
+                    "To fix: unplug the Thunderbolt cable from this Mac, wait 10 seconds, and plug it back in. If that doesn't help, turn the monitor off at the wall for 60 seconds."]
+        case .slowOnly:
+            return ["This Mac's link to the monitor only carries USB 2. The monitor's Ethernet needs fast USB, so it can't reach this Mac.",
+                    "To fix: use a Thunderbolt 4 or USB 3 (10 Gb/s) cable straight into this Mac, not through an adapter or hub."]
+        case .none:
+            return ["The monitor's USB, and its Ethernet with it, is on the other computer right now. Switch the monitor to this Mac, unless the Ethernet is locked to the other one in the monitor's menu."]
+        }
+    }
 }
 
 enum Ethernet {
     static func report() -> EthernetReport {
-        let monitorLocations = Set(USBMap.flatten(USBMap.scan()).filter(\.inMonitor).map(\.location))
+        let nodes = USBMap.flatten(USBMap.scan())
+        let monitorLocations = Set(nodes.filter(\.inMonitor).map(\.location))
+        let deskHere = nodes.contains(where: \.isMonitorControl)
+        let fastHere = nodes.contains { $0.isHub && $0.speed >= 3 && (USBMap.isMonitorFamily($0) || USBMap.isMonitorBridge($0)) }
+        let link: MonitorUSBLink = fastHere ? .fast : (deskHere || !monitorLocations.isEmpty) ? .slowOnly : .none
+        let tb = thunderboltToMonitor()
         let addrs = ipv4Addresses()
         var ports: [WiredPort] = []
         var iter: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOEthernetInterface"), &iter) == KERN_SUCCESS else {
-            return EthernetReport(ports: [], primaryInterface: nil, router: nil, deskUSBHere: !monitorLocations.isEmpty)
+            return EthernetReport(ports: [], primaryInterface: nil, router: nil, deskUSBHere: deskHere, monitorUSB: link, thunderboltToMonitor: tb)
         }
         defer { IOObjectRelease(iter) }
         while case let iface = IOIteratorNext(iter), iface != 0 {
@@ -126,8 +164,25 @@ enum Ethernet {
             ports: ports,
             primaryInterface: global?["PrimaryInterface"] as? String,
             router: global?["Router"] as? String,
-            deskUSBHere: !monitorLocations.isEmpty
+            deskUSBHere: deskHere,
+            monitorUSB: ports.contains(where: \.fromMonitor) ? .fast : link,
+            thunderboltToMonitor: tb
         )
+    }
+
+    /// True when a Dell device sits on this Mac's Thunderbolt / USB4 bus (Depth 0 is the Mac's own port).
+    static func thunderboltToMonitor() -> Bool {
+        var iter: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOThunderboltSwitch"), &iter) == KERN_SUCCESS else { return false }
+        defer { IOObjectRelease(iter) }
+        var found = false
+        while case let sw = IOIteratorNext(iter), sw != 0 {
+            defer { IOObjectRelease(sw) }
+            let depth = (prop(sw, "Depth") as? NSNumber)?.intValue ?? 0
+            let label = ((prop(sw, "Device Vendor Name") as? String ?? "") + " " + (prop(sw, "Device Model Name") as? String ?? "")).lowercased()
+            if depth > 0 && (label.contains("dell") || label.contains("u4025")) { found = true }
+        }
+        return found
     }
 
     /// macOS's own name for an interface ("Ethernet", "USB 10/100/1G/2.5G LAN"), nil if it has no network service.

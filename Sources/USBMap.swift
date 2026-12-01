@@ -93,16 +93,24 @@ enum USBMap {
         }
         // The Dell's built-in hub is a Realtek 0bda:x483 pair (a fast and a slow half) on one
         // Mac port, with the monitor's control chip on the slow half.
-        let monitorBuses = Set(roots.filter { isMonitorFamily($0) && containsMonitorChip($0) }.map { $0.location >> 24 })
-        return roots.map { finish($0, depth: 0, monitor: isMonitorFamily($0) && monitorBuses.contains($0.location >> 24)) }
+        // Over Thunderbolt the Dell adds a Fresco Logic hub (1d5c) above that pair.
+        let monitorBuses = Set(roots.filter { isMonitorTop($0) && containsMonitorChip($0) }.map { $0.location >> 24 })
+        return roots.map { finish($0, depth: 0, monitor: isMonitorTop($0) && monitorBuses.contains($0.location >> 24)) }
             .sorted { $0.location < $1.location }
     }
+
+    private static func isMonitorTop(_ n: USBNode) -> Bool {
+        isMonitorFamily(n) || (isMonitorBridge(n) && n.children.contains { isMonitorFamily($0) })
+    }
+
+    /// The Fresco Logic hub the Dell puts on its Thunderbolt side.
+    static func isMonitorBridge(_ n: USBNode) -> Bool { n.isHub && n.vid == 0x1d5c }
 
     private static func containsMonitorChip(_ n: USBNode) -> Bool {
         n.isMonitorControl || n.children.contains { containsMonitorChip($0) }
     }
 
-    private static func isMonitorFamily(_ n: USBNode) -> Bool {
+    static func isMonitorFamily(_ n: USBNode) -> Bool {
         n.isHub && n.vid == 0x0bda && (n.pid & 0x0fff) == 0x0483
     }
 
@@ -114,7 +122,7 @@ enum USBMap {
         out.inMonitor = monitor
         out.children = n.children.map {
             finish($0, depth: n.isHub ? depth + 1 : depth,
-                   monitor: monitor && isMonitorFamily($0) && $0.portType == 1)
+                   monitor: monitor && isMonitorFamily($0) && ($0.portType == 1 || isMonitorBridge(n)))
         }.sorted { $0.location < $1.location }
         return out
     }

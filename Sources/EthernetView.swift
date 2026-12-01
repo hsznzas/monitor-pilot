@@ -10,6 +10,7 @@ struct EthernetTab: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 status
+                linkBox
                 if let m = report.monitorPort { portBox(m) }
                 internetBox
                 assignBox
@@ -42,6 +43,16 @@ struct EthernetTab: View {
                 InfoRow(label: "In macOS as", value: "\(m.name) (\(m.id))")
                 InfoRow(label: "Hardware address", value: m.mac)
                 if let cap = m.usbCapText { InfoRow(label: "Runs over", value: cap) }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
+        }
+    }
+
+    private var linkBox: some View {
+        GroupBox("How this Mac reaches the monitor") {
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                InfoRow(label: "Thunderbolt link", value: report.thunderboltToMonitor ? "Yes, the Dell is on Thunderbolt" : "No")
+                InfoRow(label: "Monitor's USB", value: report.monitorUSB.text)
+                InfoRow(label: "Keyboard and mouse hub", value: report.deskUSBHere ? "On this Mac" : "On the other computer")
             }.frame(maxWidth: .infinity, alignment: .leading).padding(6)
         }
     }

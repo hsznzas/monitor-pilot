@@ -29,7 +29,8 @@ struct PortProblem: Identifiable {
 enum Connections {
     static let dellVendor = 0x413C
     /// Dell monitors use Realtek hub chips (0BDA:5483) with Realtek HID control endpoints.
-    static let monitorHubVendors: Set<Int> = [0x413C, 0x0BDA]
+    /// Over Thunderbolt the U4025QW adds a Fresco Logic hub (1D5C) in front of them.
+    static let monitorHubVendors: Set<Int> = [0x413C, 0x0BDA, 0x1D5C]
 
     /// Every USB device except the monitor's own internal hubs and control chips.
     static func usbDevices() -> [ConnectedDevice] {

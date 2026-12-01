@@ -63,7 +63,7 @@ enum CableInsight {
                 deviceSupports: "USB 3.2 Gen 2 (10 Gb/s)", linkedAt: monitorHubSeenUSB3 ? "USB 3 (5–10 Gb/s)" : "USB 2.0 (480 Mb/s)",
                 power: "—",
                 verdict: monitorHubSeenUSB3 ? "Good. The cable carries fast USB." :
-                    "The cable between the monitor and this Mac only carries USB 2. Fine for keyboard, mouse, mic and webcam. Too slow for drives or the monitor's Ethernet at full speed. Use a USB 3 (10 Gb/s) cable to fix.",
+                    "The link between the monitor and this Mac only carries USB 2. Fine for keyboard, mouse, mic and webcam, but the monitor's Ethernet can't work over it at all, and drives run slowly. On a Thunderbolt cable this usually means the fast part didn't start: unplug the cable from this Mac for 10 seconds and plug it back in. Otherwise use a Thunderbolt 4 or USB 3 (10 Gb/s) cable.",
                 ok: monitorHubSeenUSB3
             ), at: 0)
         }
