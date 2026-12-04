@@ -36,6 +36,7 @@ final class MonitorStore: ObservableObject {
     nonisolated(unsafe) private var whiteBaseIO: WhitePoint.Base? = WhitePoint.BaseStore.load()
     private var deviceRefresh: DispatchWorkItem?
     private(set) var automation: Automation?
+    private(set) var sleepTimer: SleepTimer?
 
     private let io = DispatchQueue(label: "ddc.io")
     private var pending: [UInt8: DispatchWorkItem] = [:]
@@ -47,6 +48,9 @@ final class MonitorStore: ObservableObject {
         let auto = Automation(store: self)
         automation = auto
         auto.start()
+        let sleeper = SleepTimer(store: self)
+        sleepTimer = sleeper
+        sleeper.start()
         connect()
     }
 
@@ -272,6 +276,18 @@ final class MonitorStore: ObservableObject {
 
     private func adopt(_ d: DDCDisplay) {
         if d !== display { display = d; note("Reconnected to monitor") }
+    }
+
+    /// One fresh read, answered on the main thread. Nil when the monitor doesn't answer.
+    func readNow(_ code: UInt8, then: @escaping @MainActor (VCPReading?) -> Void) {
+        let known = display
+        io.async {
+            let r = (known ?? DDCDisplay.all().first).flatMap { d in try? self.healing(d) { try $0.read(code) } }
+            Task { @MainActor in
+                if let (reading, used) = r { self.adopt(used); self.readings[code] = reading }
+                then(r?.0)
+            }
+        }
     }
 
     func refresh(_ codes: [UInt8]) {

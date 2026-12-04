@@ -118,6 +118,7 @@ struct AutomationTab: View {
                     Text("Put monitor to sleep").tag(true)
                 }.pickerStyle(.segmented)
             }
+            SleepTimerSection()
             Section("Brightness schedule") {
                 Toggle("Turn on schedule", isOn: $store.settings.scheduleOn)
                     .onChange(of: store.settings.scheduleOn) { store.automation?.scheduleTick() }

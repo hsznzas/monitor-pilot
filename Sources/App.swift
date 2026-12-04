@@ -20,6 +20,10 @@ struct Entry {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = MonitorStore()
 
+    func applicationWillTerminate(_ notification: Notification) {
+        store.sleepTimer?.wakeBeforeQuit()
+    }
+
     func applicationWillFinishLaunching(_ notification: Notification) {
         USBWatch.shared.start()
         Updater.shared.start()

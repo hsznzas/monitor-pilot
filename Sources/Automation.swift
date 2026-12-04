@@ -21,6 +21,16 @@ struct PilotSettings: Codable, Equatable {
     var powerNapOn = false
     var powerNapSleep = false         // false = dim to 0, true = put monitor to sleep
 
+    // Sleep timer (optional so settings saved by older versions still load)
+    var sleepIdleOn: Bool?
+    var sleepIdleMinutes: Int?
+    var sleepOnTimerOn: Bool?
+    var sleepOnTimerMinutes: Int?
+    var idleSleepOn: Bool { get { sleepIdleOn ?? false } set { sleepIdleOn = newValue } }
+    var idleSleepMinutes: Int { get { sleepIdleMinutes ?? 15 } set { sleepIdleMinutes = newValue } }
+    var onTimerOn: Bool { get { sleepOnTimerOn ?? false } set { sleepOnTimerOn = newValue } }
+    var onTimerMinutes: Int { get { sleepOnTimerMinutes ?? 240 } set { sleepOnTimerMinutes = newValue } }
+
     // Schedule
     var scheduleOn = false
     var dayBrightness = 60
@@ -152,7 +162,7 @@ final class Automation {
     }
 
     private func napStart() {
-        guard let store, store.settings.powerNapOn else { return }
+        guard let store, store.settings.powerNapOn, store.sleepTimer?.isAsleep != true else { return }
         if store.settings.powerNapSleep {
             store.set(0xD6, 0x04, debounce: 0)
         } else {
@@ -163,7 +173,7 @@ final class Automation {
     }
 
     private func napStop() {
-        guard let store, store.settings.powerNapOn else { return }
+        guard let store, store.settings.powerNapOn, store.sleepTimer?.isAsleep != true else { return }
         if store.settings.powerNapSleep {
             store.set(0xD6, 0x01, debounce: 0)
         } else if let b = napSaved {

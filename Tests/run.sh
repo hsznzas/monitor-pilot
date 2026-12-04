@@ -1,0 +1,8 @@
+#!/bin/zsh
+# Runs the plain-Swift tests (no Xcode needed).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p build
+cp Tests/SleepRulesTests.swift build/main.swift
+swiftc Sources/SleepRules.swift build/main.swift -o build/sleep-rules-tests
+build/sleep-rules-tests
