@@ -173,11 +173,12 @@ final class Automation {
     }
 
     private func napStop() {
-        guard let store, store.settings.powerNapOn, store.sleepTimer?.isAsleep != true else { return }
+        guard let store, store.settings.powerNapOn else { return }
         if store.settings.powerNapSleep {
-            store.set(0xD6, 0x01, debounce: 0)
+            if store.sleepTimer?.isAsleep != true { store.set(0xD6, 0x01, debounce: 0) }
         } else if let b = napSaved {
-            store.set(0x10, b, debounce: 0)
+            // If the sleep timer had the monitor dark, wait until it is back on DDC.
+            store.set(0x10, b, debounce: store.sleepTimer?.asleepOrWaking == true ? 15 : 0)
             napSaved = nil
         }
         store.note("Power Nap ended")

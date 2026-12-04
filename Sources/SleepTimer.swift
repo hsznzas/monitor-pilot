@@ -22,7 +22,11 @@ final class SleepTimer {
     private var lastInputCheck = Date.distantPast
     private var displayWasOnline = SleepTimer.externalDisplayOnline()
 
+    private var wokeAt: Date?
+
     var isAsleep: Bool { sleptAt != nil }
+    /// Asleep, or woke in the last 15 s and may still be off DDC. Writes should wait.
+    var asleepOrWaking: Bool { sleptAt != nil || wokeAt.map { Date().timeIntervalSince($0) < 15 } == true }
 
     init(store: MonitorStore) { self.store = store }
 
@@ -127,6 +131,7 @@ final class SleepTimer {
     func wake(reason: String) {
         guard sleptAt != nil, let store else { return }
         sleptAt = nil
+        wokeAt = Date()
         restartClock()
         store.note("Sleep timer: waking the monitor (\(reason))")
         store.set(0xD6, 0x01, debounce: 0)
