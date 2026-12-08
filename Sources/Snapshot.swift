@@ -13,7 +13,7 @@ enum Snapshot {
             return 2
         }
         let store = MonitorStore()
-        let host = NSHostingView(rootView: MainWindow(page: page).environmentObject(store))
+        let host = NSHostingView(rootView: MainWindow(page: page).environmentObject(store).environmentObject(store.warmth))
         let height = Double(ProcessInfo.processInfo.environment["MP_SNAPSHOT_HEIGHT"] ?? "") ?? 760
         let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 1000, height: height),
                               styleMask: [.titled, .resizable], backing: .buffered, defer: false)

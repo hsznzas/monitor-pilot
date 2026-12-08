@@ -22,17 +22,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         store.sleepTimer?.wakeBeforeQuit()
+        store.warmth.stop()
     }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         USBWatch.shared.start()
         Updater.shared.start()
+        store.warmth.start()
         NSAppleEventManager.shared().setEventHandler(
             self, andSelector: #selector(handleURL(_:reply:)),
             forEventClass: AEEventClass(kInternetEventClass), andEventID: AEEventID(kAEGetURL))
     }
 
-    /// monitorpilot://switch | toggle | home | window | whitepoint/on|off|toggle|<n> | input/<hex>  (for Raycast, Shortcuts, Stream Deck)
+    /// monitorpilot://switch | toggle | home | window | whitepoint/on|off|toggle|<n> | warmth/... | input/<hex>  (for Raycast, Shortcuts, Stream Deck)
     @objc func handleURL(_ event: NSAppleEventDescriptor, reply: NSAppleEventDescriptor) {
         guard let text = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue,
               let url = URL(string: text), url.scheme == "monitorpilot" else { return }
@@ -55,6 +57,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "toggle": store.setWhitePoint(on: !store.whitePoint.on)
             default:
                 if let n = Int(arg) { store.setWhitePoint(on: true, level: n) } else { store.note("Unknown link \(text)") }
+            }
+        case "warmth":
+            // monitorpilot://warmth/on | off | toggle | darkroom | darkest | movie | hour | sunrise | resume
+            //                      | warmer | cooler | dim/<percent> | <kelvin>
+            let parts = Array(url.pathComponents.dropFirst())
+            let w = store.warmth
+            switch parts.first ?? "toggle" {
+            case "on": w.setOn(true)
+            case "off": w.setOn(false)
+            case "toggle": w.setOn(!w.settings.on)
+            case "darkroom": w.toggleDarkroom()
+            case "darkest": w.darkest()
+            case "movie": w.toggleMovie()
+            case "hour": w.toggleHour()
+            case "sunrise": w.disableUntilSunrise()
+            case "resume": w.resume()
+            case "warmer": w.nudge(warmer: true)
+            case "cooler": w.nudge(warmer: false)
+            case "dim":
+                if parts.count > 1, let n = Double(parts[1]) {
+                    w.settings.on = true
+                    w.settings.dim = WarmthRules.clampDim(n / 100)
+                } else { store.note("Unknown link \(text)") }
+            case let arg:
+                if let k = Double(arg), WarmthRules.kelvinRange.contains(k) { w.hold(kelvin: k) } else { store.note("Unknown link \(text)") }
             }
         case "update":
             // monitorpilot://update  checks GitHub and installs a newer version if there is one
@@ -96,14 +123,14 @@ struct MonitorPilotApp: App {
 
     var body: some SwiftUI.Scene {
         MenuBarExtra {
-            QuickPanel().environmentObject(delegate.store)
+            QuickPanel().environmentObject(delegate.store).environmentObject(delegate.store.warmth)
         } label: {
             MenuBarLabel()
         }
         .menuBarExtraStyle(.window)
 
         Window("Monitor Pilot", id: "main") {
-            MainWindow().environmentObject(delegate.store)
+            MainWindow().environmentObject(delegate.store).environmentObject(delegate.store.warmth)
         }
     }
 }
@@ -158,6 +185,10 @@ enum CLI {
             let problems = Connections.portProblems()
             if problems.isEmpty { print("No port problems") }
             for p in problems { print("PROBLEM @\(p.id): \(p.title) — \(p.explanation) Neighbors: \(p.neighbors.joined(separator: ", "))") }
+            return 0
+        }
+        if args[0] == "warmth" {
+            print(Warmth.report())
             return 0
         }
         if args[0] == "version" {
@@ -301,7 +332,7 @@ enum CLI {
     }
 
     static func usage() -> Int32 {
-        fputs("usage: MonitorPilot caps | dump | devices | cables | ports | refresh [label] | usb-map | ethernet | version | update [install] | watch <seconds> | get <hex code> | set <hex code> <value>\n", stderr)
+        fputs("usage: MonitorPilot caps | dump | devices | cables | ports | refresh [label] | usb-map | ethernet | warmth | version | update [install] | watch <seconds> | get <hex code> | set <hex code> <value>\n", stderr)
         return 2
     }
 }

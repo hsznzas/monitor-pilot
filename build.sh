@@ -25,6 +25,9 @@ cat > "$APP/Contents/Info.plist" <<EOF
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
+  <key>NSLocationUsageDescription</key><string>Warmth uses your location to know when the sun rises and sets.</string>
+  <key>NSLocationWhenInUseUsageDescription</key><string>Warmth uses your location to know when the sun rises and sets.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Warmth can switch macOS to the dark theme at sunset and back at sunrise.</string>
   <key>CFBundleURLTypes</key>
   <array><dict>
     <key>CFBundleURLName</key><string>Monitor Pilot link</string>

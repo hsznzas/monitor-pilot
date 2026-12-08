@@ -86,6 +86,7 @@ struct QuickPanel: View {
             VCPSlider(code: 0x12, icon: "circle.lefthalf.filled")
             if store.caps?.supports(0x62) == true { VCPSlider(code: 0x62, icon: "speaker.wave.2") }
             if store.caps?.supports(0x16) == true { WhitePointRow() }
+            WarmthRow()
             Divider()
             if let inputs = store.caps?.vcp[0x60], let cur = store.readings[0x60] {
                 Text("Input").font(.caption).foregroundStyle(.secondary)
@@ -120,7 +121,7 @@ struct QuickPanel: View {
 // MARK: - Main window
 
 enum Page: String, CaseIterable, Identifiable {
-    case overview = "Overview", controls = "Controls", scenes = "Scenes"
+    case overview = "Overview", controls = "Controls", warmth = "Warmth", scenes = "Scenes"
     case connections = "Connections", refreshCheck = "Refresh rate", usbMap = "USB map", ethernet = "Ethernet", kvm = "KVM", arrange = "Arrange", automation = "Automation"
     case allCodes = "All codes", log = "Log"
 
@@ -130,6 +131,7 @@ enum Page: String, CaseIterable, Identifiable {
         switch self {
         case .overview: return "info.circle"
         case .controls: return "slider.horizontal.3"
+        case .warmth: return "sun.horizon"
         case .scenes: return "square.stack"
         case .connections: return "cable.connector"
         case .refreshCheck: return "speedometer"
@@ -144,7 +146,7 @@ enum Page: String, CaseIterable, Identifiable {
     }
 
     static let groups: [(String, [Page])] = [
-        ("Monitor", [.overview, .controls, .scenes]),
+        ("Monitor", [.overview, .controls, .warmth, .scenes]),
         ("Desk", [.connections, .refreshCheck, .usbMap, .ethernet, .kvm, .arrange, .automation]),
         ("Advanced", [.allCodes, .log]),
     ]
@@ -183,6 +185,7 @@ struct MainWindow: View {
         switch p {
         case .overview: OverviewTab()
         case .controls: ControlsTab()
+        case .warmth: WarmthTab()
         case .scenes: ScenesTab()
         case .connections: ConnectionsTab()
         case .refreshCheck: RefreshCheckTab()

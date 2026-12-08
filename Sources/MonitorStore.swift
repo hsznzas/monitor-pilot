@@ -35,6 +35,8 @@ final class MonitorStore: ObservableObject {
     /// queued behind a turn-on always sees what the turn-on recorded.
     nonisolated(unsafe) private var whiteBaseIO: WhitePoint.Base? = WhitePoint.BaseStore.load()
     private var deviceRefresh: DispatchWorkItem?
+    /// f.lux-style screen colour that follows the sun. Its own object so its views redraw on their own.
+    let warmth = WarmthController()
     private(set) var automation: Automation?
     private(set) var sleepTimer: SleepTimer?
 
@@ -45,6 +47,8 @@ final class MonitorStore: ObservableObject {
         scenes = Self.load("scenes") ?? []
         nicknames = Self.load("nicknames") ?? [:]
         seenDevices = Self.load("seenDevices") ?? [:]
+        warmth.log = { [weak self] in self?.note($0) }
+        warmth.onHotkeysChanged = { [weak self] in self?.automation?.reloadHotkeys() }
         let auto = Automation(store: self)
         automation = auto
         auto.start()
@@ -168,7 +172,7 @@ final class MonitorStore: ObservableObject {
     func settingsJSON() -> String {
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let bundle = SettingsBundle(settings: settings, scenes: scenes, nicknames: nicknames)
+        let bundle = SettingsBundle(settings: settings, scenes: scenes, nicknames: nicknames, warmth: warmth.settings)
         return String(decoding: (try? enc.encode(bundle)) ?? Data(), as: UTF8.self)
     }
 
@@ -177,6 +181,12 @@ final class MonitorStore: ObservableObject {
         settings = b.settings
         scenes = b.scenes
         nicknames = b.nicknames
+        if var w = b.warmth {
+            // Timed modes belong to the Mac they were started on.
+            w.movieUntil = nil
+            w.disabledUntil = nil
+            warmth.settings = w
+        }
         Self.save(scenes, "scenes")
         Self.save(nicknames, "nicknames")
         automation?.reloadHotkeys()
@@ -492,6 +502,7 @@ struct SettingsBundle: Codable {
     var settings: PilotSettings
     var scenes: [Scene]
     var nicknames: [String: String]
+    var warmth: WarmthSettings?       // optional, so backups from before Warmth still import
 }
 
 /// Facts macOS knows about the screen (not from DDC).

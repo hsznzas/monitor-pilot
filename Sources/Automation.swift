@@ -94,6 +94,7 @@ final class Hotkeys {
 let hyper = controlKey | optionKey | cmdKey
 
 /// Runs the background features: KVM hotkey, Auto Mode, Power Nap, schedule, hotplug log.
+/// (Warmth runs itself, see WarmthController; only its shortcuts are registered here.)
 @MainActor
 final class Automation {
     private weak var store: MonitorStore?
@@ -151,6 +152,7 @@ final class Automation {
                 Hotkeys.shared.register(key, hyper) { WindowArranger.move(to: zone) }
             }
         }
+        store.warmth.registerHotkeys()
     }
 
     private func appActivated(_ bundle: String?) {
