@@ -24,6 +24,7 @@ Hassan briefs, tests, approves and decides. Claude executes. This has been repea
 - Build on a `claude/...` branch, run `./Tests/run.sh` and let the **Build** workflow pass on macOS. Then merge to `main` without asking.
 - The **Release** workflow (`.github/workflows/release.yml`) then builds, signs with the `MP_RELEASE_KEY` secret, bumps the version (`feat` gives minor, otherwise patch) and publishes. Installed apps check hourly and show "Update now" in the menu bar panel.
 - If a macOS job is cancelled with "not acquired by Runner", that is GitHub capacity, not a code failure.
+- The Release workflow runs on every push to `main` and publishes whenever Sources, Resources or build.sh changed since the last tag, so a failed release catches up on the next push. Cloud sessions cannot push tags, start workflows or re-run jobs (the proxy and token refuse it); a normal push to `main` is the way to trigger a release. On a Mac, pushing a tag `vX.Y` publishes exactly that version.
 - Report to him: what shipped, the version, and that the update is waiting in the app.
 
 ## This repository

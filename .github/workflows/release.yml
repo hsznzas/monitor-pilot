@@ -2,6 +2,8 @@ name: Release
 
 # Every change to the app that lands on main is built, signed and published here, so installed
 # copies offer it as an update within the hour. No Mac or manual step is needed.
+# It runs on every push to main and publishes whenever the app (Sources, Resources, build.sh)
+# has changed since the last release, so a release that failed once catches up on the next push.
 # The version goes up by a minor step when any change since the last release is a "feat",
 # otherwise by a patch step. Put [skip release] in a commit message to hold a release back.
 # Pushing a tag like v1.6 publishes exactly that version (the way to release from a session
@@ -11,10 +13,6 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-    paths:
-      - "Sources/**"
-      - "Resources/**"
-      - "build.sh"
   workflow_dispatch:
     inputs:
       version:
@@ -42,7 +40,22 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Anything to release?
+        id: check
+        run: |
+          LAST=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo "")
+          if [ "${{ github.event_name }}" != "push" ] || [ "${{ github.ref_type }}" = "tag" ] || [ -z "$LAST" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet "$LAST" HEAD -- Sources Resources build.sh; then
+            echo "The app has not changed since $LAST, nothing to release."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "The app changed since $LAST."
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Check the signing key is set up
+        if: steps.check.outputs.go == 'true'
         run: |
           if [ -z "$MP_RELEASE_KEY" ]; then
             echo "::error::The MP_RELEASE_KEY secret is missing, so this release cannot be signed. See tools/release-sign.swift (export)."
@@ -50,6 +63,7 @@ jobs:
           fi
 
       - name: Work out the version
+        if: steps.check.outputs.go == 'true'
         id: version
         run: |
           OLD=$(tr -d ' \n' < VERSION)
@@ -79,15 +93,18 @@ jobs:
           echo "Releasing $OLD -> $NEW"
 
       - name: Tests
+        if: steps.check.outputs.go == 'true'
         run: ./Tests/run.sh
 
       - name: Build
+        if: steps.check.outputs.go == 'true'
         run: |
           echo "${{ steps.version.outputs.new }}" > VERSION
           ./build.sh
           ditto -c -k --sequesterRsrc --keepParent build/MonitorPilot.app build/MonitorPilot.zip
 
       - name: Sign
+        if: steps.check.outputs.go == 'true'
         run: |
           swiftc -O tools/release-sign.swift -o build/release-sign
           KEY=$(build/release-sign pubkey)
@@ -96,6 +113,7 @@ jobs:
           build/release-sign sign build/MonitorPilot.zip
 
       - name: Publish
+        if: steps.check.outputs.go == 'true'
         env:
           NOTES: ${{ steps.version.outputs.notes }}
           NEW: ${{ steps.version.outputs.new }}
