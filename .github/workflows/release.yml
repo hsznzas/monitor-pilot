@@ -4,10 +4,13 @@ name: Release
 # copies offer it as an update within the hour. No Mac or manual step is needed.
 # The version goes up by a minor step when any change since the last release is a "feat",
 # otherwise by a patch step. Put [skip release] in a commit message to hold a release back.
+# Pushing a tag like v1.6 publishes exactly that version (the way to release from a session
+# that cannot start workflows by hand).
 
 on:
   push:
     branches: [main]
+    tags: ["v*"]
     paths:
       - "Sources/**"
       - "Resources/**"
@@ -50,16 +53,23 @@ jobs:
         id: version
         run: |
           OLD=$(tr -d ' \n' < VERSION)
-          LAST=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo "")
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            LAST=$(git describe --tags --abbrev=0 --match 'v*' HEAD^ 2>/dev/null || echo "")
+          else
+            LAST=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo "")
+          fi
           RANGE=${LAST:+$LAST..HEAD}
           SUBJECTS=$(git log --no-merges --format='%s' $RANGE)
-          if [ -n "${{ github.event.inputs.version }}" ]; then
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            NEW="${GITHUB_REF_NAME#v}"
+          elif [ -n "${{ github.event.inputs.version }}" ]; then
             NEW="${{ github.event.inputs.version }}"
           else
             IFS=. read -r MA MI PA <<< "$OLD"; PA=${PA:-0}
             if echo "$SUBJECTS" | grep -qE '^feat'; then NEW="$MA.$((MI+1))"; else NEW="$MA.$MI.$((PA+1))"; fi
           fi
-          if git rev-parse -q --verify "refs/tags/v$NEW" >/dev/null; then echo "::error::Tag v$NEW already exists"; exit 1; fi
+          if [ "${{ github.ref_type }}" != "tag" ] && git rev-parse -q --verify "refs/tags/v$NEW" >/dev/null; then echo "::error::Tag v$NEW already exists"; exit 1; fi
+          if gh release view "v$NEW" >/dev/null 2>&1; then echo "::error::Release v$NEW already exists"; exit 1; fi
           {
             echo "new=$NEW"
             echo "notes<<NOTES_END"
@@ -97,8 +107,10 @@ jobs:
             git push -q origin HEAD:main && break
             git pull -q --rebase origin main
           done
-          git tag "v$NEW"
-          git push -q origin "v$NEW"
+          if [ "${{ github.ref_type }}" != "tag" ]; then
+            git tag "v$NEW"
+            git push -q origin "v$NEW"
+          fi
           gh release create "v$NEW" build/MonitorPilot.zip build/MonitorPilot.zip.sig \
             --title "Monitor Pilot $NEW" --notes "${NOTES:-Monitor Pilot $NEW}"
           echo "Released $NEW. Installed copies offer it within the hour."
