@@ -45,6 +45,17 @@ jobs:
           build/MonitorPilot.app/Contents/MacOS/MonitorPilot warmth | tee build/warmth-report.txt
           # Also printed into the log, for readers who can't download artifacts.
           echo "PNG-BASE64-BEGIN"; base64 -b 76 -i build/warmth-page.png; echo "PNG-BASE64-END"
+      - name: Picture of the Automation page (brightness held by hand)
+        continue-on-error: true
+        env:
+          TZ: Asia/Riyadh
+          MP_SNAPSHOT_HEIGHT: "1500"
+        run: |
+          HOLD=$(( $(date +%s) - 978307200 + 36720 ))   # Foundation dates count from 2001
+          JSON='{"otherMacName":"MacBook Pro","kvmHotkey":true,"autoModeOn":false,"autoModeApps":{},"autoModeDefault":0,"powerNapOn":false,"powerNapSleep":false,"sleepIdleOn":true,"sleepIdleMinutes":15,"scheduleOn":true,"dayBrightness":100,"nightBrightness":60,"dayStartHour":7,"nightStartHour":17,"arrangeHotkeys":true,"brightnessHoldUntil":'$HOLD'}'
+          defaults write com.hassan.monitorpilot settings -data "$(printf '%s' "$JSON" | xxd -p | tr -d '\n')"
+          build/MonitorPilot.app/Contents/MacOS/MonitorPilot snapshot Automation build/automation-page.png
+          echo "PNG2-BASE64-BEGIN"; base64 -b 76 -i build/automation-page.png; echo "PNG2-BASE64-END"
       - name: Upload picture
         uses: actions/upload-artifact@v4
         with:
