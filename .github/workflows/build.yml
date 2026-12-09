@@ -23,3 +23,22 @@ jobs:
           name: MonitorPilot-test-${{ github.sha }}
           path: build/MonitorPilot-test.zip
           retention-days: 14
+      - name: Picture of the Warmth page
+        continue-on-error: true
+        env:
+          TZ: Asia/Riyadh
+          MP_SNAPSHOT_HEIGHT: "2600"
+        run: |
+          JSON='{"on":true,"latitude":24.7136,"longitude":46.6753,"placeName":"Riyadh, Saudi Arabia","darkroomAtBedtime":true,"bedtimeDim":0.4}'
+          defaults write com.hassan.monitorpilot warmth -data "$(printf '%s' "$JSON" | xxd -p | tr -d '\n')"
+          build/MonitorPilot.app/Contents/MacOS/MonitorPilot snapshot Warmth build/warmth-page.png
+          build/MonitorPilot.app/Contents/MacOS/MonitorPilot warmth | tee build/warmth-report.txt
+      - name: Upload picture
+        uses: actions/upload-artifact@v4
+        with:
+          name: warmth-page-${{ github.sha }}
+          path: |
+            build/warmth-page.png
+            build/warmth-report.txt
+          if-no-files-found: ignore
+          retention-days: 14
