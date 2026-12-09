@@ -50,6 +50,12 @@ final class WarmthController: ObservableObject {
     private var started = false
     private let locator = LocationFinder()
 
+    /// Works out the status straight away, so the page reads right even before start()
+    /// (and in snapshots). Nothing touches the screens until start().
+    init() {
+        target = WarmthRules.target(at: Date(), settings: settings)
+    }
+
     // MARK: Life
 
     func start() {
