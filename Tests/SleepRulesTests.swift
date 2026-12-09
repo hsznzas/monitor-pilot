@@ -26,5 +26,13 @@ check(!SleepRules.shouldWake(sleptAt: slept, lastActivity: slept.addingTimeInter
 check(!SleepRules.shouldWake(sleptAt: slept, lastActivity: slept.addingTimeInterval(1)), "a touch inside the grace doesn't wake")
 check(SleepRules.shouldWake(sleptAt: slept, lastActivity: slept.addingTimeInterval(3)), "a touch after the grace wakes")
 
+// Coming back from the other computer: its idle time does not count
+let back = Date(timeIntervalSince1970: 50_000)
+check(SleepRules.idleSince(idle: 7200, now: back.addingTimeInterval(5), backAt: back) == 5, "a film on the other input doesn't count as idle")
+check(!SleepRules.idleDue(on: true, minutes: 15, idle: SleepRules.idleSince(idle: 7200, now: back.addingTimeInterval(30), backAt: back), videoKeepsAwake: false), "no sleep right after switching back")
+check(SleepRules.idleDue(on: true, minutes: 15, idle: SleepRules.idleSince(idle: 7200, now: back.addingTimeInterval(900), backAt: back), videoKeepsAwake: false), "sleeps 15 minutes after switching back if untouched")
+check(SleepRules.idleSince(idle: 10, now: back.addingTimeInterval(600), backAt: back) == 10, "a touch after coming back counts from the touch")
+check(SleepRules.idleSince(idle: 42, now: back, backAt: nil) == 42, "never away: plain idle time")
+
 print(failed == 0 ? "All passed" : "\(failed) failed")
 exit(failed == 0 ? 0 : 1)

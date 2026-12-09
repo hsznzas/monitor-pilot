@@ -29,4 +29,14 @@ enum SleepRules {
     static func shouldWake(sleptAt: Date, lastActivity: Date) -> Bool {
         lastActivity.timeIntervalSince(sleptAt) > wakeGrace
     }
+
+    /// Idle time that counts toward sleep. macOS reports how long this Mac's keyboard and mouse
+    /// have been untouched, and while the KVM gives them to the other computer that keeps
+    /// growing: after a two-hour film on the other input it reads two hours. Counting it would
+    /// blank the monitor the moment it came back to this Mac, before anyone could touch a key.
+    /// So idle only counts from the moment the monitor came back.
+    static func idleSince(idle: TimeInterval, now: Date, backAt: Date?) -> TimeInterval {
+        guard let backAt else { return idle }
+        return max(0, min(idle, now.timeIntervalSince(backAt)))
+    }
 }

@@ -23,6 +23,10 @@ final class SleepTimer {
     private var displayWasOnline = SleepTimer.externalDisplayOnline()
 
     private var wokeAt: Date?
+    /// The monitor was on the other computer at the last check.
+    private var wasAway = false
+    /// When the monitor last came back to this Mac from the other computer. Idle time counts from here.
+    private var backAt: Date?
 
     var isAsleep: Bool { sleptAt != nil }
     /// Asleep, or woke in the last 15 s and may still be off DDC. Writes should wait.
@@ -54,8 +58,11 @@ final class SleepTimer {
         return max(0, Double(s.onTimerMinutes) * 60 - Date().timeIntervalSince(onSince))
     }
 
+    /// Starts both timers over: the hours limit, and the idle count (macOS's own idle time may
+    /// still hold time from before, such as hours on the other computer).
     func restartClock() {
         onSince = Date()
+        backAt = onSince
         closeWarning()
     }
 
@@ -77,8 +84,21 @@ final class SleepTimer {
             lastInputCheck = now
             store.refresh([0x60])
         }
-        // The other computer has the monitor: its own copy of Monitor Pilot is in charge.
-        guard !store.kvmAway else { closeWarning(); return }
+        // The other computer has the monitor (or this Mac can't read it, which usually means the
+        // same): its own copy of Monitor Pilot is in charge. Both timers start over on the way
+        // back, so time spent on the other input never counts against this Mac.
+        if store.kvmAway || store.failures[0x60] != nil {
+            if !wasAway { store.note("Sleep timer: the monitor is on another input, timers paused") }
+            wasAway = true
+            onSince = now
+            closeWarning()
+            return
+        }
+        if wasAway {
+            wasAway = false
+            restartClock()
+            store.note("Sleep timer: the monitor is back on this Mac, timers start over")
+        }
 
         if SleepRules.onTimerDue(on: s.onTimerOn, minutes: s.onTimerMinutes, onFor: now.timeIntervalSince(onSince)) {
             if let deadline = warnDeadline {
@@ -92,7 +112,8 @@ final class SleepTimer {
             closeWarning()
         }
 
-        if SleepRules.idleDue(on: s.idleSleepOn, minutes: s.idleSleepMinutes, idle: idle, videoKeepsAwake: Self.videoKeepsAwake()) {
+        let counted = SleepRules.idleSince(idle: idle, now: now, backAt: backAt)
+        if SleepRules.idleDue(on: s.idleSleepOn, minutes: s.idleSleepMinutes, idle: counted, videoKeepsAwake: Self.videoKeepsAwake()) {
             goToSleep(.idle)
         }
     }
