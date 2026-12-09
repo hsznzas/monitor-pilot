@@ -15,6 +15,14 @@ jobs:
         run: ./Tests/run.sh
       - name: Build app
         run: ./build.sh
+      - name: Release signing works without a Keychain
+        run: |
+          swiftc -O tools/release-sign.swift -o build/release-sign
+          export MP_RELEASE_KEY=$(openssl rand -base64 32)   # throwaway key, only for this check
+          echo test > build/sign-check.txt
+          build/release-sign sign build/sign-check.txt
+          test -s build/sign-check.txt.sig
+          build/release-sign pubkey
       - name: Zip app
         run: ditto -c -k --sequesterRsrc --keepParent build/MonitorPilot.app build/MonitorPilot-test.zip
       - name: Upload test build

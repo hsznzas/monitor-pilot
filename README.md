@@ -59,13 +59,17 @@ Coming from 1.1 or earlier, install 1.2 once by hand (download, unzip, replace t
 
 ## Releasing (maintainer)
 
-```bash
-./release.sh 1.3 "What changed"
-```
+Releases publish themselves. Every change to the app that lands on `main` is built, tested,
+signed and published by the **Release** workflow on GitHub, and installed copies offer it within
+the hour. A `feat` change raises the minor version (1.5 → 1.6), anything else the patch (1.5 → 1.5.1).
+Add `[skip release]` to a commit message to hold one back.
 
-It builds, zips, signs the zip with the release key in the Keychain, tags, pushes, and publishes the
-GitHub release. Installed copies pick it up from there. Without the key (`tools/release-sign.swift`)
-a release can't be signed, and the app refuses unsigned updates.
+The workflow signs with the `MP_RELEASE_KEY` secret, the same Ed25519 key as before. It was put
+there once from the Mac's Keychain with
+`build/release-sign export | gh secret set MP_RELEASE_KEY --repo hsznzas/monitor-pilot`,
+so the key was never shown or stored anywhere else.
+
+`./release.sh 1.6 "What changed"` still works on the Mac as a fallback.
 
 ## Tests
 

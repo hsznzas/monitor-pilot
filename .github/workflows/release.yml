@@ -1,0 +1,102 @@
+name: Release
+
+# Every change to the app that lands on main is built, signed and published here, so installed
+# copies offer it as an update within the hour. No Mac or manual step is needed.
+# The version goes up by a minor step when any change since the last release is a "feat",
+# otherwise by a patch step. Put [skip release] in a commit message to hold a release back.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Sources/**"
+      - "Resources/**"
+      - "build.sh"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to publish (leave empty to work it out)"
+        required: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-15
+    if: ${{ !contains(github.event.head_commit.message, '[skip release]') }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MP_RELEASE_KEY: ${{ secrets.MP_RELEASE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the signing key is set up
+        run: |
+          if [ -z "$MP_RELEASE_KEY" ]; then
+            echo "::error::The MP_RELEASE_KEY secret is missing, so this release cannot be signed. See tools/release-sign.swift (export)."
+            exit 1
+          fi
+
+      - name: Work out the version
+        id: version
+        run: |
+          OLD=$(tr -d ' \n' < VERSION)
+          LAST=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || echo "")
+          RANGE=${LAST:+$LAST..HEAD}
+          SUBJECTS=$(git log --no-merges --format='%s' $RANGE)
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            NEW="${{ github.event.inputs.version }}"
+          else
+            IFS=. read -r MA MI PA <<< "$OLD"; PA=${PA:-0}
+            if echo "$SUBJECTS" | grep -qE '^feat'; then NEW="$MA.$((MI+1))"; else NEW="$MA.$MI.$((PA+1))"; fi
+          fi
+          if git rev-parse -q --verify "refs/tags/v$NEW" >/dev/null; then echo "::error::Tag v$NEW already exists"; exit 1; fi
+          {
+            echo "new=$NEW"
+            echo "notes<<NOTES_END"
+            echo "$SUBJECTS" | grep -vE '^(chore|ci|docs|test)(\(|:)' | sed 's/^/- /' | head -30
+            echo "NOTES_END"
+          } >> "$GITHUB_OUTPUT"
+          echo "Releasing $OLD -> $NEW"
+
+      - name: Tests
+        run: ./Tests/run.sh
+
+      - name: Build
+        run: |
+          echo "${{ steps.version.outputs.new }}" > VERSION
+          ./build.sh
+          ditto -c -k --sequesterRsrc --keepParent build/MonitorPilot.app build/MonitorPilot.zip
+
+      - name: Sign
+        run: |
+          swiftc -O tools/release-sign.swift -o build/release-sign
+          KEY=$(build/release-sign pubkey)
+          APPKEY=$(grep -o 'static let publicKey = "[^"]*"' Sources/Updater.swift | cut -d'"' -f2)
+          [ "$KEY" = "$APPKEY" ] || { echo "::error::MP_RELEASE_KEY does not match the public key in Sources/Updater.swift"; exit 1; }
+          build/release-sign sign build/MonitorPilot.zip
+
+      - name: Publish
+        env:
+          NOTES: ${{ steps.version.outputs.notes }}
+          NEW: ${{ steps.version.outputs.new }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -q -am "chore: release $NEW [skip release]"
+          for i in 1 2 3; do
+            git push -q origin HEAD:main && break
+            git pull -q --rebase origin main
+          done
+          git tag "v$NEW"
+          git push -q origin "v$NEW"
+          gh release create "v$NEW" build/MonitorPilot.zip build/MonitorPilot.zip.sig \
+            --title "Monitor Pilot $NEW" --notes "${NOTES:-Monitor Pilot $NEW}"
+          echo "Released $NEW. Installed copies offer it within the hour."
