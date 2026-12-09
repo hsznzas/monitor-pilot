@@ -15,3 +15,11 @@ jobs:
         run: ./Tests/run.sh
       - name: Build app
         run: ./build.sh
+      - name: Zip app
+        run: ditto -c -k --sequesterRsrc --keepParent build/MonitorPilot.app build/MonitorPilot-test.zip
+      - name: Upload test build
+        uses: actions/upload-artifact@v4
+        with:
+          name: MonitorPilot-test-${{ github.sha }}
+          path: build/MonitorPilot-test.zip
+          retention-days: 14
