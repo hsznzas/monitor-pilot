@@ -19,9 +19,16 @@ Hassan briefs, tests, approves and decides. Claude executes. This has been repea
 - Cloud sessions are Linux. For Swift on Linux: swift.org downloads are blocked and Docker Hub rate-limits, but `mirror.gcr.io/v2/library/swift/...` works. Pull the image index for `6.0-noble`, take the largest layer of the amd64 manifest, and untar it; `usr/bin/swiftc` then compiles Foundation-only code and tests.
 - macOS builds: use a GitHub Actions `macos-15` job (free on public repos). From the cloud container, `gh api` can read run status and **job logs**, but **artifact downloads are blocked** (blob host) and `actions/permissions` is refused. To get files out of CI, print them into the log (for example `base64 -b 76`) and decode them from the log.
 
+## Shipping (Hassan granted standing permission to merge, 2026-12-09, in his own words: "standing permission to merge")
+
+- Build on a `claude/...` branch, run `./Tests/run.sh` and let the **Build** workflow pass on macOS. Then merge to `main` without asking.
+- The **Release** workflow (`.github/workflows/release.yml`) then builds, signs with the `MP_RELEASE_KEY` secret, bumps the version (`feat` gives minor, otherwise patch) and publishes. Installed apps check hourly and show "Update now" in the menu bar panel.
+- If a macOS job is cancelled with "not acquired by Runner", that is GitHub capacity, not a code failure.
+- Report to him: what shipped, the version, and that the update is waiting in the app.
+
 ## This repository
 
-- Swift macOS menu bar app, built with `./build.sh` (swiftc, no Xcode project), tests with `./Tests/run.sh`. Releases only through `./release.sh` on Hassan's Mac (it needs the signing key in his Keychain).
+- Swift macOS menu bar app, built with `./build.sh` (swiftc, no Xcode project), tests with `./Tests/run.sh`. Releases publish themselves from `main` (see Shipping). `./release.sh` on the Mac is only a fallback.
 - `Sources/WarmthRules.swift` and `Sources/SleepRules.swift` are Foundation-only, so their tests also run on Linux. Everything else needs macOS: check it with the `Build` workflow (`.github/workflows/build.yml`), which also uploads a test app, renders the Warmth page with `MonitorPilot snapshot Warmth`, and prints that picture into the log as base64.
 - `MonitorPilot snapshot <page> <png>` renders any main-window page without showing it. `MonitorPilot warmth` prints the Warmth schedule.
 - Settings are JSON blobs in UserDefaults (`settings`, `warmth`, `whitePoint`) under `com.hassan.monitorpilot`. New fields must decode when missing (optional, or `decodeIfPresent`), so older saves still load.
