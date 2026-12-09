@@ -6,7 +6,9 @@ on:
 
 jobs:
   build:
-    runs-on: macos-15
+    # Intel macOS 15: the arm64 pool often has no free machine and cancels the job.
+    # build.sh still makes a universal app (arm64 and x86_64).
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
         with:
