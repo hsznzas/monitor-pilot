@@ -29,6 +29,6 @@ Hassan briefs, tests, approves and decides. Claude executes. This has been repea
 ## This repository
 
 - Swift macOS menu bar app, built with `./build.sh` (swiftc, no Xcode project), tests with `./Tests/run.sh`. Releases publish themselves from `main` (see Shipping). `./release.sh` on the Mac is only a fallback.
-- `Sources/WarmthRules.swift` and `Sources/SleepRules.swift` are Foundation-only, so their tests also run on Linux. Everything else needs macOS: check it with the `Build` workflow (`.github/workflows/build.yml`), which also uploads a test app, renders the Warmth page with `MonitorPilot snapshot Warmth`, and prints that picture into the log as base64.
+- `Sources/WarmthRules.swift`, `Sources/SleepRules.swift` and `Sources/ScheduleRules.swift` are Foundation-only, so their tests also run on Linux. Everything else needs macOS: check it with the `Build` workflow (`.github/workflows/build.yml`), which also uploads a test app, renders the Warmth page with `MonitorPilot snapshot Warmth`, and prints that picture into the log as base64.
 - `MonitorPilot snapshot <page> <png>` renders any main-window page without showing it. `MonitorPilot warmth` prints the Warmth schedule.
 - Settings are JSON blobs in UserDefaults (`settings`, `warmth`, `whitePoint`) under `com.hassan.monitorpilot`. New fields must decode when missing (optional, or `decodeIfPresent`), so older saves still load.

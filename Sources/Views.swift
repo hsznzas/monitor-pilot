@@ -37,12 +37,37 @@ struct VCPSlider: View {
                 Text(VCPCatalog.info(code).name).frame(width: 130, alignment: .leading)
                 Slider(value: Binding(
                     get: { Double(r.current) },
-                    set: { store.set(code, Int($0.rounded())) }
+                    set: {
+                        store.set(code, Int($0.rounded()))
+                        if code == 0x10 { store.automation?.brightnessChangedByHand() }
+                    }
                 ), in: 0...Double(max(r.max, 1)))
                 Text("\(r.current)").monospacedDigit().frame(width: 36, alignment: .trailing)
             }
         } else if store.caps == nil || store.isSupported(code) {
             PendingRow(code: code, icon: icon)
+        }
+    }
+}
+
+/// Shown under the brightness slider while a brightness set by hand is holding off the schedule.
+struct ScheduleHoldNote: View {
+    @EnvironmentObject var store: MonitorStore
+
+    var body: some View {
+        if store.settings.scheduleOn, store.settings.brightnessHoldUntil != nil {
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                if let msg = store.automation?.holdMessage(now: context.date) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Image(systemName: "clock").foregroundStyle(.secondary)
+                        Text(msg).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                        Button("Resume schedule") { store.automation?.resumeSchedule() }
+                            .controlSize(.small)
+                    }
+                }
+            }
         }
     }
 }
@@ -83,6 +108,7 @@ struct QuickPanel: View {
             }
             UpdateBanner()
             VCPSlider(code: 0x10, icon: "sun.max")
+            ScheduleHoldNote()
             VCPSlider(code: 0x12, icon: "circle.lefthalf.filled")
             if store.caps?.supports(0x62) == true { VCPSlider(code: 0x62, icon: "speaker.wave.2") }
             if store.caps?.supports(0x16) == true { WhitePointRow() }
@@ -268,6 +294,7 @@ struct ControlsTab: View {
         Form {
             Section("Picture") {
                 VCPSlider(code: 0x10, icon: "sun.max")
+                ScheduleHoldNote()
                 VCPSlider(code: 0x12, icon: "circle.lefthalf.filled")
                 VCPSlider(code: 0x87, icon: "triangle")
                 VCPPicker(code: 0xE2)

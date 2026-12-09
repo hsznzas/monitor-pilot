@@ -437,6 +437,7 @@ final class MonitorStore: ObservableObject {
             if let c = UInt8(k, radix: 16) { set(c, v, debounce: 0) }
         }
         note("Applied scene \(scene.name)")
+        if scene.values["10"] != nil { automation?.brightnessChangedByHand() }
         io.asyncAfter(deadline: .now() + 1) { Task { @MainActor in self.refresh(sceneCodes) } }
     }
 

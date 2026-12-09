@@ -121,11 +121,14 @@ struct AutomationTab: View {
             SleepTimerSection()
             Section("Brightness schedule") {
                 Toggle("Turn on schedule", isOn: $store.settings.scheduleOn)
-                    .onChange(of: store.settings.scheduleOn) { store.automation?.scheduleTick() }
+                    .onChange(of: store.settings.scheduleOn) { store.automation?.resumeSchedule() }
                 Stepper("Day starts at \(store.settings.dayStartHour):00", value: $store.settings.dayStartHour, in: 0...23)
                 Stepper("Night starts at \(store.settings.nightStartHour):00", value: $store.settings.nightStartHour, in: 0...23)
                 HStack { Text("Day brightness"); Slider(value: intBinding(\.dayBrightness), in: 0...100); Text("\(store.settings.dayBrightness)").monospacedDigit() }
                 HStack { Text("Night brightness"); Slider(value: intBinding(\.nightBrightness), in: 0...100); Text("\(store.settings.nightBrightness)").monospacedDigit() }
+                ScheduleHoldNote()
+                Text("Switches on the hour you set, not at sunset. A brightness you set by hand (the slider, a scene, or the monitor's own buttons) stays until the next day or night start, then the schedule takes over again.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section("Backup") {
                 HStack {
