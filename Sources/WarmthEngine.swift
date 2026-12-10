@@ -355,12 +355,12 @@ final class WarmthController: ObservableObject {
 
     var isHeld: Bool { WarmthRules.holding(settings, at: Date()) }
 
-    /// "Set by hand until 17:05, then Sunset colours"
+    /// "Held until 5:05 PM (sunset)"
     var holdLine: String? {
         guard settings.on, let until = settings.holdUntil, isHeld else { return nil }
         let next = WarmthRules.upcoming(after: until.addingTimeInterval(-1), settings: settings).first
         let name = next.map { abs($0.1.timeIntervalSince(until)) < 61 ? " (\($0.0.lowercased()))" : "" } ?? ""
-        return "Set by hand until \(Self.time(until))\(name), then the schedule"
+        return "Held until \(Self.time(until))\(name)"
     }
 
     func applyPreset(_ id: String) {

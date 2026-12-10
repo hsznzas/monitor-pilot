@@ -38,11 +38,13 @@ struct WarmthNowSlider: View {
                 Text("\(WarmthRules.kelvinLabel(k))").font(.caption).monospacedDigit().frame(width: 44, alignment: .trailing)
             }
             HStack(spacing: 6) {
-                Text(showing ? WarmthRules.kelvinName(k) : "Normal").font(.caption2).foregroundStyle(.secondary)
                 if let line = warmth.holdLine {
-                    Text("· " + line).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    Image(systemName: "hand.raised.fill").font(.caption2).foregroundStyle(.orange)
+                    Text(line).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     Spacer(minLength: 4)
                     Button("Resume schedule") { warmth.resumeSchedule() }.controlSize(.mini)
+                } else {
+                    Text(showing ? WarmthRules.kelvinName(k) : "Normal").font(.caption2).foregroundStyle(.secondary)
                 }
             }.padding(.leading, showTitle ? 50 : 0)
         }
