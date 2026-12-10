@@ -14,6 +14,54 @@ struct WarmthSwatch: View {
     }
 }
 
+/// The Warmth slider: drag right and the screen goes yellow, then orange, then a dark red.
+/// The colour shows at once and holds until the schedule's next change (sunset, bedtime, wake
+/// or sunrise), the same way a brightness set by hand holds. Resume schedule ends it early.
+struct WarmthNowSlider: View {
+    @EnvironmentObject var warmth: WarmthController
+    var showTitle = true
+
+    var body: some View {
+        let showing = warmth.settings.on && warmth.target.phase != .paused && warmth.target.phase != .off
+        let k = showing ? warmth.target.kelvin : 6500
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                if showTitle { Text("Colour").font(.caption).frame(width: 44, alignment: .leading) }
+                Image(systemName: "sun.max").font(.caption).foregroundStyle(.secondary)
+                VStack(spacing: 1) {
+                    Slider(value: Binding(get: { WarmthRules.sliderPosition(kelvin: k) },
+                                          set: { warmth.setWarmth(kelvin: WarmthRules.sliderKelvin($0)) }),
+                           in: 0...1)
+                    WarmthScale().frame(height: 4).padding(.horizontal, 2)
+                }
+                Image(systemName: "flame.fill").font(.caption).foregroundStyle(.red)
+                Text("\(WarmthRules.kelvinLabel(k))").font(.caption).monospacedDigit().frame(width: 44, alignment: .trailing)
+            }
+            HStack(spacing: 6) {
+                Text(showing ? WarmthRules.kelvinName(k) : "Normal").font(.caption2).foregroundStyle(.secondary)
+                if let line = warmth.holdLine {
+                    Text("· " + line).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Button("Resume schedule") { warmth.resumeSchedule() }.controlSize(.mini)
+                }
+            }.padding(.leading, showTitle ? 50 : 0)
+        }
+    }
+}
+
+/// The colours along the Warmth slider, white to dark red.
+struct WarmthScale: View {
+    var body: some View {
+        let stops: [Gradient.Stop] = (0...24).map { i in
+            let p = Double(i) / 24
+            let g = WarmthRules.gains(kelvin: WarmthRules.sliderKelvin(p))
+            return .init(color: Color(red: g.r, green: g.g, blue: g.b), location: p)
+        }
+        Capsule().fill(LinearGradient(stops: stops, startPoint: .leading, endPoint: .trailing))
+            .overlay(Capsule().stroke(.secondary.opacity(0.3), lineWidth: 0.5))
+    }
+}
+
 /// Compact Warmth controls for the menu bar panel.
 struct WarmthRow: View {
     @EnvironmentObject var warmth: WarmthController
@@ -28,9 +76,10 @@ struct WarmthRow: View {
                 WarmthSwatch(kelvin: warmth.target.kelvin, darkroom: warmth.target.darkroom, dim: max(warmth.target.dim, 0.3))
                     .frame(width: 22, height: 14)
             }
+            WarmthNowSlider()
             if warmth.settings.on {
                 Text(warmth.statusLine).font(.caption).foregroundStyle(.secondary)
-                if let next = warmth.nextLine { Text(next).font(.caption2).foregroundStyle(.secondary) }
+                if !warmth.isHeld, let next = warmth.nextLine { Text(next).font(.caption2).foregroundStyle(.secondary) }
                 HStack(spacing: 6) {
                     Button(warmth.settings.darkroom ? "Darkroom ✓" : "Darkroom") { warmth.toggleDarkroom() }
                     Button(warmth.settings.movieUntil != nil ? "Movie ✓" : "Movie") { warmth.toggleMovie() }
@@ -47,11 +96,17 @@ struct WarmthRow: View {
                     }
                     Button("Darkest") { warmth.darkest() }
                 }.controlSize(.small)
-                HStack {
-                    Image(systemName: "sun.min").font(.caption).foregroundStyle(.secondary)
-                    Slider(value: Binding(get: { warmth.settings.dim }, set: { warmth.settings.dim = WarmthRules.clampDim($0) }),
-                           in: WarmthRules.dimRange)
-                    Text("\(Int((warmth.settings.dim * 100).rounded()))%").font(.caption).monospacedDigit().frame(width: 34, alignment: .trailing)
+                if warmth.settings.dim < 0.995 {
+                    // Only once Darkest or the dim shortcut has lowered it, so it is never
+                    // mistaken for the colour slider. 100% puts the light back.
+                    HStack(spacing: 6) {
+                        Text("Dimmed").font(.caption).frame(width: 44, alignment: .leading)
+                        Image(systemName: "sun.min").font(.caption).foregroundStyle(.secondary)
+                        Slider(value: Binding(get: { warmth.settings.dim }, set: { warmth.settings.dim = WarmthRules.clampDim($0) }),
+                               in: WarmthRules.dimRange)
+                        Image(systemName: "sun.max").font(.caption).foregroundStyle(.secondary)
+                        Text("\(Int((warmth.settings.dim * 100).rounded()))%").font(.caption).monospacedDigit().frame(width: 44, alignment: .trailing)
+                    }
                 }
             }
         }
@@ -85,6 +140,9 @@ struct WarmthTab: View {
                         }
                     }
                 }
+                WarmthNowSlider()
+                Text("Drag right for yellow, orange, then dark red. Your colour stays until the schedule's next change, then the schedule takes over.")
+                    .font(.caption).foregroundStyle(.secondary)
                 TimelineView(.periodic(from: .now, by: 60)) { _ in DayStrip() }
                     .frame(height: 30)
             }
@@ -129,7 +187,7 @@ struct WarmthTab: View {
             if warmth.settings.bedtimeOn {
                 KelvinSlider(title: "Bedtime", icon: "moon.zzz", value: \.bedK)
             }
-            Text("Lower is warmer. 1200K (Ember) is the warmest: no blue and very little green. Moving a slider shows that colour for a moment.")
+            Text("Lower is warmer. 1200K (Ember) has no blue and very little green; 500K (Deep red) is the warmest, a dim red. Moving a slider shows that colour for a moment.")
                 .font(.caption).foregroundStyle(.secondary)
         }
     }
@@ -274,7 +332,7 @@ struct WarmthTab: View {
                     }
                 }.font(.caption)
             }
-            Text("Links for Raycast, Shortcuts or a Stream Deck: monitorpilot://warmth/on, off, toggle, darkroom, darkest, movie, hour, sunrise, resume, warmer, cooler, dim/<percent>, <kelvin> (like warmth/2700, shown until the next change).")
+            Text("Links for Raycast, Shortcuts or a Stream Deck: monitorpilot://warmth/on, off, toggle, darkroom, darkest, movie, hour, sunrise, resume, warmer, cooler, schedule (back to the schedule), dim/<percent>, <kelvin> (like warmth/2700, held until the next change).")
                 .font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
         }
     }
@@ -322,6 +380,7 @@ struct DayStrip: View {
         s.on = true
         s.disabledUntil = nil
         s.movieUntil = nil
+        s.holdK = nil
         let steps = 96
         let stops: [Gradient.Stop] = (0...steps).map { i in
             let t = start.addingTimeInterval(Double(i) / Double(steps) * 86400)

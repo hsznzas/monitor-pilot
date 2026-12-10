@@ -45,6 +45,13 @@ jobs:
           build/MonitorPilot.app/Contents/MacOS/MonitorPilot warmth | tee build/warmth-report.txt
           # Also printed into the log, for readers who can't download artifacts.
           echo "PNG-BASE64-BEGIN"; base64 -b 76 -i build/warmth-page.png; echo "PNG-BASE64-END"
+          # The menu bar controls with a deep orange set by hand, held until the next change.
+          HOLD=$(( $(date +%s) - 978307200 + 3 * 3600 ))   # Foundation dates count from 2001
+          JSON='{"on":true,"latitude":24.7136,"longitude":46.6753,"placeName":"Riyadh, Saudi Arabia","holdK":1500,"holdUntil":'$HOLD'}'
+          defaults write com.hassan.monitorpilot warmth -data "$(printf '%s' "$JSON" | xxd -p | tr -d '\n')"
+          build/MonitorPilot.app/Contents/MacOS/MonitorPilot snapshot WarmthRow build/warmth-row.png
+          build/MonitorPilot.app/Contents/MacOS/MonitorPilot warmth
+          echo "PNG4-BASE64-BEGIN"; base64 -b 76 -i build/warmth-row.png; echo "PNG4-BASE64-END"
       - name: Picture of the Automation page (brightness held by hand)
         continue-on-error: true
         env:
@@ -64,6 +71,7 @@ jobs:
           name: warmth-page-${{ github.sha }}
           path: |
             build/warmth-page.png
+            build/warmth-row.png
             build/warmth-report.txt
           if-no-files-found: ignore
           retention-days: 14

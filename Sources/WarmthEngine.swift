@@ -22,8 +22,6 @@ final class WarmthController: ObservableObject {
     }
     /// What Warmth wants on screen now.
     @Published private(set) var target = WarmthTarget.neutral
-    /// Temporary warmer (+) or cooler (-) shift from the shortcuts. Clears at the next phase.
-    @Published private(set) var nudgeMired = 0.0
     @Published private(set) var pause = WarmthRules.Pause()
     @Published private(set) var frontAppName: String?
     private var frontBundle: String?
@@ -42,7 +40,6 @@ final class WarmthController: ObservableObject {
     private var animStart = Date()
     private var ticks = 0
     private var evaluatePending = false
-    private var nudgePhase: WarmthPhase?
     private var previewK: Double?
     private var previewUntil: Date?
     private var lastDarkTheme: Bool?
@@ -136,12 +133,13 @@ final class WarmthController: ObservableObject {
         // Timed modes end on their own.
         if let m = settings.movieUntil, m <= now { settings.movieUntil = nil; log("Warmth: movie mode ended") }
         if let d = settings.disabledUntil, d <= now { settings.disabledUntil = nil; log("Warmth: back on") }
+        if let h = settings.holdUntil, h <= now {
+            settings.holdK = nil; settings.holdUntil = nil
+            log("Warmth: back on schedule after a colour set by hand")
+        }
         updatePause()
 
-        let plain = WarmthRules.target(at: now, settings: settings, pause: pause)
-        if nudgeMired != 0 && plain.phase != nudgePhase { nudgeMired = 0 }
-        var t = nudgeMired == 0 ? plain
-            : WarmthRules.target(at: now, settings: settings, pause: pause, nudgeMired: nudgeMired)
+        var t = WarmthRules.target(at: now, settings: settings, pause: pause)
         if let k = previewK, let until = previewUntil {
             if until > now, settings.on, t.phase != .paused {
                 t.kelvin = k; t.darkroom = false
@@ -313,8 +311,56 @@ final class WarmthController: ObservableObject {
     // MARK: Actions
 
     func setOn(_ on: Bool) {
-        settings.on = on
+        var s = settings
+        s.on = on
+        if !on { s.holdK = nil; s.holdUntil = nil }
+        settings = s
         log("Warmth " + (on ? "on" : "off"))
+    }
+
+    // MARK: Colour by hand
+
+    /// A colour picked by hand (the Warmth slider, the shortcuts, a link). It shows at once and
+    /// holds until the schedule's next change, like a brightness set by hand. Turns Warmth on,
+    /// and ends a pause, movie mode and darkroom, since you asked to see this colour.
+    func setWarmth(kelvin: Double) {
+        let now = Date()
+        let k = WarmthRules.clampK(kelvin)
+        var s = settings
+        let fresh = !WarmthRules.holding(s, at: now)
+        s.on = true
+        s.disabledUntil = nil
+        s.movieUntil = nil
+        s.darkroom = false
+        s.holdK = k
+        if fresh || s.holdUntil == nil { s.holdUntil = WarmthRules.holdEnd(after: now, settings: s).at }
+        previewK = nil; previewUntil = nil
+        settings = s
+        // Straight onto the screen while the slider moves, no fade.
+        evaluate(animated: false)
+        if fresh, let until = s.holdUntil {
+            log("Warmth: \(WarmthRules.kelvinLabel(k)) set by hand, the schedule takes over at \(Self.time(until))")
+        }
+    }
+
+    /// Ends a colour set by hand now and goes back to the schedule's colour.
+    func resumeSchedule() {
+        var s = settings
+        s.holdK = nil
+        s.holdUntil = nil
+        settings = s
+        log("Warmth: back on schedule")
+        evaluate()
+    }
+
+    var isHeld: Bool { WarmthRules.holding(settings, at: Date()) }
+
+    /// "Set by hand until 17:05, then Sunset colours"
+    var holdLine: String? {
+        guard settings.on, let until = settings.holdUntil, isHeld else { return nil }
+        let next = WarmthRules.upcoming(after: until.addingTimeInterval(-1), settings: settings).first
+        let name = next.map { abs($0.1.timeIntervalSince(until)) < 61 ? " (\($0.0.lowercased()))" : "" } ?? ""
+        return "Set by hand until \(Self.time(until))\(name), then the schedule"
     }
 
     func applyPreset(_ id: String) {
@@ -355,7 +401,10 @@ final class WarmthController: ObservableObject {
             settings.movieUntil = nil
             log("Warmth: movie mode off")
         } else {
-            settings.movieUntil = Date().addingTimeInterval(WarmthRules.movieLength)
+            var s = settings
+            s.movieUntil = Date().addingTimeInterval(WarmthRules.movieLength)
+            s.holdK = nil; s.holdUntil = nil
+            settings = s
             log("Warmth: movie mode for 2.5 hours")
         }
     }
@@ -381,28 +430,18 @@ final class WarmthController: ObservableObject {
         if settings.disabledUntil != nil { resume() } else { disableForAnHour() }
     }
 
+    /// One step warmer or cooler from what is on screen now, held like the slider.
     func nudge(warmer: Bool) {
-        if !settings.on { settings.on = true }
-        let plain = WarmthRules.target(at: Date(), settings: settings, pause: pause)
-        nudgePhase = plain.phase
-        let next = nudgeMired + (warmer ? 1 : -1) * WarmthRules.nudgeStepMired
-        let k = WarmthRules.clampK(1_000_000 / max(WarmthRules.mired(plain.kelvin) + next, 1))
-        // Stop at the ends of the range instead of piling up shifts that do nothing.
-        if (warmer && k > WarmthRules.kelvinRange.lowerBound) || (!warmer && k < WarmthRules.kelvinRange.upperBound) {
-            nudgeMired = next
-        }
-        evaluate()
+        var awake = settings
+        awake.on = true
+        awake.disabledUntil = nil
+        let from = WarmthRules.target(at: Date(), settings: awake, pause: WarmthRules.Pause()).kelvin
+        let m = WarmthRules.mired(from) + (warmer ? 1 : -1) * WarmthRules.nudgeStepMired
+        setWarmth(kelvin: 1_000_000 / max(m, 1))
     }
 
-    /// Shows one colour until the schedule next moves to a new phase (for links like warmth/2700).
-    func hold(kelvin: Double) {
-        if !settings.on { settings.on = true }
-        let plain = WarmthRules.target(at: Date(), settings: settings, pause: pause)
-        nudgePhase = plain.phase
-        nudgeMired = WarmthRules.mired(WarmthRules.clampK(kelvin)) - WarmthRules.mired(plain.kelvin)
-        log("Warmth: \(WarmthRules.kelvinLabel(kelvin)) until the next change")
-        evaluate()
-    }
+    /// One colour until the schedule's next change (for links like warmth/2700).
+    func hold(kelvin: Double) { setWarmth(kelvin: kelvin) }
 
     func changeDim(by step: Double) {
         if !settings.on { settings.on = true }
@@ -422,8 +461,8 @@ final class WarmthController: ObservableObject {
     // MARK: Shortcuts
 
     static let shortcutList: [(String, String)] = [
-        ("⌃⌥⌘↓", "Warmer for now"),
-        ("⌃⌥⌘↑", "Cooler for now"),
+        ("⌃⌥⌘↓", "Warmer (holds until the next sunset, bedtime or sunrise)"),
+        ("⌃⌥⌘↑", "Cooler"),
         ("⌃⌥⇧⌘↓", "Dimmer"),
         ("⌃⌥⇧⌘↑", "Brighter"),
         ("⌃⌥⌘D", "Darkroom on or off"),
@@ -524,7 +563,6 @@ final class WarmthController: ObservableObject {
             var s = "\(WarmthRules.kelvinLabel(target.kelvin)) \(WarmthRules.kelvinName(target.kelvin)) · \(target.phase.rawValue)"
             if target.darkroom { s += " · Darkroom" }
             if target.dim < 0.995 { s += " · \(Int((target.dim * 100).rounded()))% light" }
-            if nudgeMired != 0 { s += nudgeMired > 0 ? " · warmer for now" : " · cooler for now" }
             return s
         }
     }

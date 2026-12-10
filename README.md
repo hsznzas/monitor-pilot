@@ -14,15 +14,18 @@ Silicon, and works with most monitors that support DDC/CI.
 - **Warmth** (like f.lux): the screen follows the sun. Normal colours by day, warm light after
   sunset, warmest at bedtime, set from your wake time. Sunrise and sunset come from your city or
   your Mac's location. Seven presets (Recommended, Classic, Working late, Colour fidelity, Reduce
-  eyestrain, Cave painting, Darkest), colours from 1200K Ember to 10000K, fast or slow
+  eyestrain, Cave painting, Darkest), colours from 500K Deep red to 10000K, fast or slow
   transitions, and sleep-in on weekends.
+  - **Colour slider** (menu bar and the top of the Warmth page): drag right for yellow, orange,
+    then a dark red. Your colour holds until the schedule's next change (sunset, bedtime, wake or
+    sunrise), like a brightness set by hand, with a **Resume schedule** button.
   - **Darkroom**: red on black for night vision, by hand or automatically at bedtime.
   - **Darkest**: one click for Darkroom at 5% light, below the monitor's own lowest brightness.
   - **Extra dimming** and **bedtime dimming**, **Movie mode** (2.5 hours), **Soft white**, and
     **dark theme at sunset**.
   - **Turn off for a while**: for an hour, until sunrise, while chosen apps are in front, or
     while any app is full screen.
-  - Shortcuts: ⌃⌥⌘↓/↑ warmer/cooler, ⌃⌥⇧⌘↓/↑ dimmer/brighter, ⌃⌥⌘D Darkroom, ⌃⌥⌘M Movie mode,
+  - Shortcuts: ⌃⌥⌘↓/↑ warmer/cooler (held like the slider), ⌃⌥⇧⌘↓/↑ dimmer/brighter, ⌃⌥⌘D Darkroom, ⌃⌥⌘M Movie mode,
     ⌃⌥⌘W off for an hour.
   - It works on the Mac's colour tables, so it covers every screen (the MacBook's too) and the
     other computer on the KVM is not affected.
@@ -104,7 +107,7 @@ Run it with no arguments to see every command.
 ## Links
 
 `monitorpilot://switch`, `toggle`, `home`, `window`, `update`, `whitepoint/on|off|toggle|<percent>`,
-`warmth/on|off|toggle|darkroom|darkest|movie|hour|sunrise|resume|warmer|cooler|dim/<percent>|<kelvin>` and
+`warmth/on|off|toggle|darkroom|darkest|movie|hour|sunrise|resume|warmer|cooler|schedule|dim/<percent>|<kelvin>` and
 `input/<hex>` work from Raycast,
 Shortcuts or a Stream Deck.
 

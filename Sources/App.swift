@@ -60,7 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         case "warmth":
             // monitorpilot://warmth/on | off | toggle | darkroom | darkest | movie | hour | sunrise | resume
-            //                      | warmer | cooler | dim/<percent> | <kelvin>
+            //                      | warmer | cooler | schedule | dim/<percent> | <kelvin>
             let parts = Array(url.pathComponents.dropFirst())
             let w = store.warmth
             switch parts.first ?? "toggle" {
@@ -73,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case "hour": w.toggleHour()
             case "sunrise": w.disableUntilSunrise()
             case "resume": w.resume()
+            case "schedule": w.resumeSchedule()
             case "warmer": w.nudge(warmer: true)
             case "cooler": w.nudge(warmer: false)
             case "dim":

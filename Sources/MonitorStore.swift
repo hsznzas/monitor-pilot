@@ -185,6 +185,8 @@ final class MonitorStore: ObservableObject {
             // Timed modes belong to the Mac they were started on.
             w.movieUntil = nil
             w.disabledUntil = nil
+            w.holdK = nil
+            w.holdUntil = nil
             warmth.settings = w
         }
         Self.save(scenes, "scenes")

@@ -35,6 +35,11 @@ struct WarmthSettings: Codable, Equatable {
     var darkThemeAtSunset = false
     var movieUntil: Date?
 
+    // A colour picked by hand on the Warmth slider. It holds until `holdUntil`, the schedule's
+    // next change (sunset, bedtime, wake or sunrise), then the schedule takes over again.
+    var holdK: Double?
+    var holdUntil: Date?
+
     // Turning it off for a while
     var disabledUntil: Date?
     var disabledApps: [String: String] = [:]   // bundle id -> app name
@@ -68,6 +73,8 @@ struct WarmthSettings: Codable, Equatable {
         softWhite = try c.decodeIfPresent(Bool.self, forKey: .softWhite) ?? d.softWhite
         darkThemeAtSunset = try c.decodeIfPresent(Bool.self, forKey: .darkThemeAtSunset) ?? d.darkThemeAtSunset
         movieUntil = try c.decodeIfPresent(Date.self, forKey: .movieUntil)
+        holdK = try c.decodeIfPresent(Double.self, forKey: .holdK)
+        holdUntil = try c.decodeIfPresent(Date.self, forKey: .holdUntil)
         disabledUntil = try c.decodeIfPresent(Date.self, forKey: .disabledUntil)
         disabledApps = try c.decodeIfPresent([String: String].self, forKey: .disabledApps) ?? d.disabledApps
         disableFullScreen = try c.decodeIfPresent(Bool.self, forKey: .disableFullScreen) ?? d.disableFullScreen
@@ -119,6 +126,7 @@ enum WarmthPhase: String {
     case sunset = "Sunset"
     case bedtime = "Bedtime"
     case movie = "Movie mode"
+    case held = "Set by hand"
     case paused = "Paused"
     case off = "Off"
 }
@@ -145,22 +153,41 @@ struct SunDay: Equatable {
 }
 
 enum WarmthRules {
-    static let kelvinRange = 1200.0...10000.0
+    /// 500 K is the far end: pure red, and dark. Below 1000 K the light fades as well, the way
+    /// a dying fire goes from orange to a dim red glow.
+    static let kelvinRange = 500.0...10000.0
+    /// The Warmth slider runs from normal white to that dark red.
+    static let sliderRange = 500.0...6500.0
     static let dimRange = 0.05...1.0
     static let movieKelvin = 3400.0
     static let movieLength: TimeInterval = 2.5 * 3600
     static let softWhiteKelvin = 4500.0
-    static let nudgeStepMired = 25.0          // about 200 K at sunset colours
+    static let nudgeStepMired = 25.0          // one shortcut press, about 200 K at sunset colours
     static let dimStep = 0.1
 
     // MARK: Colour
 
     /// Red, green and blue gains for a colour temperature, scaled so 6500 K is plain white.
-    /// Below about 1900 K the blue is gone completely, which is what makes Ember so dark.
+    /// Below about 1900 K the blue is gone completely, which is what makes Ember so dark. Green
+    /// runs out near 500 K, and below 1000 K the red itself fades to 40%, so the end is dark red.
     static func gains(kelvin: Double) -> (r: Double, g: Double, b: Double) {
         let k = min(max(kelvin, kelvinRange.lowerBound), kelvinRange.upperBound)
         let raw = blackbody(k), white = blackbody(6500)
-        return (min(1, raw.r / white.r), min(1, raw.g / white.g), min(1, raw.b / white.b))
+        let glow = k >= 1000 ? 1 : 0.4 + 0.6 * (k - 500) / 500
+        return (min(1, raw.r / white.r) * glow, min(1, raw.g / white.g) * glow, min(1, raw.b / white.b) * glow)
+    }
+
+    /// Where a colour sits on the Warmth slider, 0 (normal white) to 1 (dark red). Even steps
+    /// in log kelvin, so yellow, orange and red each get a fair share of the travel.
+    static func sliderPosition(kelvin: Double) -> Double {
+        let k = min(max(kelvin, sliderRange.lowerBound), sliderRange.upperBound)
+        return log(k / sliderRange.upperBound) / log(sliderRange.lowerBound / sliderRange.upperBound)
+    }
+
+    static func sliderKelvin(_ position: Double) -> Double {
+        let p = min(max(position, 0), 1)
+        let k = sliderRange.upperBound * pow(sliderRange.lowerBound / sliderRange.upperBound, p)
+        return (k / 10).rounded() * 10
     }
 
     /// Tanner Helland's fit of the blackbody colour, in 0...255.
@@ -283,10 +310,24 @@ enum WarmthRules {
         var fullScreen = false
     }
 
-    /// The colour, dimming and darkroom wanted at `t`. `nudgeMired` is the temporary warmer or
-    /// cooler shift from the shortcuts (positive is warmer).
+    /// True while a colour picked by hand is holding off the schedule.
+    static func holding(_ s: WarmthSettings, at t: Date) -> Bool {
+        guard s.holdK != nil, let until = s.holdUntil else { return false }
+        return until > t
+    }
+
+    /// When a colour picked now should give way to the schedule: its next change (sunset,
+    /// bedtime, wake or sunrise), the same rule as the brightness schedule. Twelve hours at most.
+    static func holdEnd(after t: Date, settings s: WarmthSettings, calendar: Calendar = .current) -> (name: String, at: Date) {
+        if let next = upcoming(after: t.addingTimeInterval(60), settings: s, calendar: calendar).first,
+           next.1.timeIntervalSince(t) <= 12 * 3600 { return (next.0, next.1) }
+        return ("Later", t.addingTimeInterval(12 * 3600))
+    }
+
+    /// The colour, dimming and darkroom wanted at `t`. A colour picked by hand wins over the
+    /// schedule until its hold ends, and the schedule's own bedtime dimming and darkroom wait too.
     static func target(at t: Date, settings s: WarmthSettings, pause: Pause = Pause(),
-                       nudgeMired: Double = 0, calendar: Calendar = .current) -> WarmthTarget {
+                       calendar: Calendar = .current) -> WarmthTarget {
         guard s.on else { return .neutral }
         if let until = s.disabledUntil, until > t {
             var n = WarmthTarget.neutral; n.phase = .paused; return n
@@ -311,7 +352,12 @@ enum WarmthRules {
             darkroom = false
             phase = .movie
         }
-        if nudgeMired != 0 { k = 1_000_000 / max(mired(k) + nudgeMired, 1) }
+        if holding(s, at: t), let held = s.holdK {
+            k = held
+            dim = s.dim
+            darkroom = s.darkroom
+            phase = .held
+        }
         dim = clampDim(dim)
         return WarmthTarget(kelvin: clampK(k), dim: dim, darkroom: darkroom, phase: phase, dayWeight: dw, bedWeight: bw)
     }
@@ -358,6 +404,8 @@ enum WarmthRules {
     /// Plain names for colour temperatures, the ones lamps are sold by.
     static func kelvinName(_ k: Double) -> String {
         switch k {
+        case ..<800: return "Deep red"
+        case ..<1000: return "Red glow"
         case ..<1500: return "Ember"
         case ..<2100: return "Candle"
         case ..<2500: return "Warm incandescent"
@@ -407,10 +455,13 @@ enum Warmth {
         lines.append("Transition: \(s.slowTransition ? "slow (60 minutes)" : "fast (20 seconds)")")
         if let d = s.disabledUntil, d > now { lines.append("Paused until \(f.string(from: d))") }
         if let m = s.movieUntil, m > now { lines.append("Movie mode until \(f.string(from: m))") }
+        if WarmthRules.holding(s, at: now), let hk = s.holdK, let hu = s.holdUntil {
+            lines.append("Set by hand: \(k(hk)) until \(f.string(from: hu)), then the schedule")
+        }
         if !s.disabledApps.isEmpty { lines.append("Off for: " + s.disabledApps.values.sorted().joined(separator: ", ")) }
         lines.append("Next 24 hours:")
         for (name, at) in WarmthRules.upcoming(after: now, settings: s, calendar: calendar) {
-            var on = s; on.on = true; on.disabledUntil = nil; on.movieUntil = nil
+            var on = s; on.on = true; on.disabledUntil = nil; on.movieUntil = nil; on.holdK = nil
             let after = WarmthRules.target(at: at.addingTimeInterval(WarmthRules.transitionSeconds(s) + 60), settings: on, calendar: calendar)
             lines.append("  \(f.string(from: at))  \(name.padding(toLength: 8, withPad: " ", startingAt: 0)) then \(k(after.kelvin))\(after.darkroom ? ", darkroom" : "")")
         }

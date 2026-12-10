@@ -109,8 +109,40 @@ check(k(at(2026, 12, 8, 23, 30), room).darkroom && near(k(at(2026, 12, 8, 23, 30
 var dark = s; dark.darkroom = true; dark.dim = 0.01
 check(k(at(2026, 12, 8, 12), dark).darkroom && k(at(2026, 12, 8, 12), dark).dim == 0.05, "dimming stops at 5%")
 
-check(WarmthRules.target(at: at(2026, 12, 8, 19), settings: s, nudgeMired: 25, calendar: riyadhCal).kelvin < 3400, "warmer shortcut")
-check(WarmthRules.target(at: at(2026, 12, 8, 19), settings: s, nudgeMired: -10_000, calendar: riyadhCal).kelvin == 10000, "cooler shortcut stops at 10000K")
+// A colour set by hand holds against the schedule, like a brightness set by hand
+var held = s
+held.holdK = 1000
+held.holdUntil = WarmthRules.holdEnd(after: at(2026, 12, 8, 12), settings: s, calendar: riyadhCal).at
+check(WarmthRules.holdEnd(after: at(2026, 12, 8, 12), settings: s, calendar: riyadhCal).name == "Sunset", "a colour set at noon holds until sunset")
+check(near(k(at(2026, 12, 8, 12), held).kelvin, 1000, 1) && k(at(2026, 12, 8, 12), held).phase == .held, "noon on schedule shows the colour set by hand")
+check(near(k(at(2026, 12, 8, 16, 59), held).kelvin, 1000, 1), "still held just before sunset")
+check(near(k(at(2026, 12, 8, 19), held).kelvin, 3400, 1) && k(at(2026, 12, 8, 19), held).phase == .sunset, "the schedule takes over after sunset")
+check(WarmthRules.holdEnd(after: at(2026, 12, 8, 19), settings: s, calendar: riyadhCal).name == "Bedtime", "a colour set in the evening holds until bedtime")
+var heldNight = room
+heldNight.holdK = 3000
+heldNight.holdUntil = WarmthRules.holdEnd(after: at(2026, 12, 8, 23), settings: room, calendar: riyadhCal).at
+let night = k(at(2026, 12, 8, 23, 30), heldNight)
+check(near(night.kelvin, 3000, 1) && !night.darkroom && night.dim == 1, "at bedtime a colour set by hand wins over automatic darkroom and dimming")
+check(minutes(heldNight.holdUntil) == 6 * 60 + 26 || minutes(heldNight.holdUntil) == 6 * 60 + 25, "a colour set at bedtime holds until sunrise")
+var heldOff = held; heldOff.on = false
+check(k(at(2026, 12, 8, 12), heldOff).isNeutral, "off still means off")
+var heldPaused = held; heldPaused.disabledUntil = at(2026, 12, 8, 13)
+check(k(at(2026, 12, 8, 12), heldPaused).phase == .paused, "a pause still pauses")
+check(near(WarmthRules.holdEnd(after: at(2026, 12, 21, 12, cal: tromsoCal), settings: { var p = s; p.bedtimeOn = false; p.latitude = 69.65; p.longitude = 18.96; return p }(), calendar: tromsoCal).at.timeIntervalSince(at(2026, 12, 21, 12, cal: tromsoCal)), 12 * 3600, 1), "with no change coming, a hold lasts 12 hours")
+
+// The Warmth slider: white at the left, yellow, orange, then dark red at the right
+check(WarmthRules.sliderKelvin(0) == 6500 && WarmthRules.sliderKelvin(1) == 500, "slider runs from 6500K to 500K")
+check(near(WarmthRules.sliderPosition(kelvin: WarmthRules.sliderKelvin(0.37)), 0.37, 0.005), "slider position and colour agree")
+check(near(WarmthRules.sliderPosition(kelvin: 3400), 0.25, 0.02) && near(WarmthRules.sliderPosition(kelvin: 1900), 0.48, 0.02), "sunset a quarter along, candle about halfway")
+check(WarmthRules.sliderPosition(kelvin: 9000) == 0, "bluer than normal sits at the left end")
+let deep = WarmthRules.gains(kelvin: 500)
+check(deep.g == 0 && deep.b == 0 && near(deep.r, 0.4, 0.001), "500K is a dark pure red")
+let glow = WarmthRules.gains(kelvin: 900)
+check(glow.r < 1 && glow.r > deep.r && glow.g < 0.2 && glow.b == 0, "900K is a dim red with a trace of orange")
+var lastR = 2.0, redFalls = true
+for kk in stride(from: 1000.0, through: 500, by: -50) { let r = WarmthRules.gains(kelvin: kk).r; if r > lastR { redFalls = false }; lastR = r }
+check(redFalls, "below 1000K the red only gets darker")
+check(WarmthRules.kelvinName(500) == "Deep red" && WarmthRules.kelvinName(900) == "Red glow", "names for the red end")
 
 var soft = s; soft.softWhite = true
 check(near(k(at(2026, 12, 8, 12), soft).kelvin, 4500, 1) && k(at(2026, 12, 8, 12), soft).dim < 1, "soft white warms and softens the day")
@@ -133,8 +165,10 @@ check(WarmthRules.kelvinName(1200) == "Ember" && WarmthRules.kelvinName(1900) ==
 let old = Data(#"{"on":true,"dayK":6000}"#.utf8)
 let loaded = try! JSONDecoder().decode(WarmthSettings.self, from: old)
 check(loaded.on && loaded.dayK == 6000 && loaded.bedK == 1900 && loaded.wakeMinutes == 420, "older settings load with defaults")
-let round = try! JSONDecoder().decode(WarmthSettings.self, from: JSONEncoder().encode(room))
-check(round == room, "settings survive a save")
+let round = try! JSONDecoder().decode(WarmthSettings.self, from: JSONEncoder().encode(heldNight))
+check(round == heldNight && round.holdK == 3000, "settings survive a save, a colour set by hand included")
+let heldReport = Warmth.report(now: at(2026, 12, 8, 12), settings: held, calendar: riyadhCal)
+check(heldReport.contains("Set by hand: 1000K") && heldReport.contains("until 17:0"), "command line report shows a colour set by hand")
 
 // Command line report
 let report = Warmth.report(now: at(2026, 12, 8, 12), settings: s, calendar: riyadhCal)
