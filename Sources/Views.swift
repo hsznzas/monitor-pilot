@@ -573,7 +573,7 @@ struct ScenesTab: View {
                             .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
                     }
                     .frame(maxWidth: .infinity).padding(28)
-                    .tileSurface()
+                    .cardSurface()
                 } else {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
                         ForEach(store.scenes) { sc in card(sc) }
@@ -601,14 +601,15 @@ struct ScenesTab: View {
             }
             Text(sc.values.sorted { $0.key < $1.key }.map { k, v in
                 let c = UInt8(k, radix: 16) ?? 0
-                return "\(VCPCatalog.info(c).name) \(store.name(code: c, value: v))"
+                let value = VCPCatalog.info(c).kind == .slider ? "\(v)%" : store.name(code: c, value: v)
+                return "\(VCPCatalog.info(c).name) \(value)"
             }.joined(separator: " · "))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(3)
                 .frame(maxWidth: .infinity, minHeight: 30, alignment: .topLeading)
             Button("Apply") { store.apply(sc) }.controlSize(.small)
         }
         .padding(12)
-        .tileSurface()
+        .cardSurface()
     }
 }
 

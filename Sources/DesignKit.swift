@@ -30,6 +30,13 @@ struct TileSurface: ViewModifier {
 }
 
 extension View {
+    /// The white card of the main window, matching grouped form sections.
+    func cardSurface() -> some View {
+        background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: DS.cardRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DS.cardRadius, style: .continuous)
+                .strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
+    }
+
     func tileSurface(on: Bool = false, tint: Color = .accentColor) -> some View {
         modifier(TileSurface(on: on, tint: tint))
     }
