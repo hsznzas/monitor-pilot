@@ -33,45 +33,32 @@ jobs:
           name: MonitorPilot-test-${{ github.sha }}
           path: build/MonitorPilot-test.zip
           retention-days: 14
-      - name: Picture of the Warmth page
+      - name: Pictures of every page
         continue-on-error: true
         env:
           TZ: Asia/Riyadh
-          MP_SNAPSHOT_HEIGHT: "2600"
+          MP_SNAPSHOT_DEMO: "1"
         run: |
           JSON='{"on":true,"latitude":24.7136,"longitude":46.6753,"placeName":"Riyadh, Saudi Arabia","darkroomAtBedtime":true,"bedtimeDim":0.4}'
           defaults write com.hassan.monitorpilot warmth -data "$(printf '%s' "$JSON" | xxd -p | tr -d '\n')"
-          build/MonitorPilot.app/Contents/MacOS/MonitorPilot snapshot Warmth build/warmth-page.png
-          build/MonitorPilot.app/Contents/MacOS/MonitorPilot warmth | tee build/warmth-report.txt
-          # Also printed into the log, for readers who can't download artifacts.
-          echo "PNG-BASE64-BEGIN"; base64 -b 76 -i build/warmth-page.png; echo "PNG-BASE64-END"
-          # The menu bar controls with a deep orange set by hand, held until the next change.
-          HOLD=$(( $(date +%s) - 978307200 + 3 * 3600 ))   # Foundation dates count from 2001
-          JSON='{"on":true,"latitude":24.7136,"longitude":46.6753,"placeName":"Riyadh, Saudi Arabia","holdK":1500,"holdUntil":'$HOLD'}'
-          defaults write com.hassan.monitorpilot warmth -data "$(printf '%s' "$JSON" | xxd -p | tr -d '\n')"
-          build/MonitorPilot.app/Contents/MacOS/MonitorPilot snapshot WarmthRow build/warmth-row.png
-          build/MonitorPilot.app/Contents/MacOS/MonitorPilot warmth
-          echo "PNG4-BASE64-BEGIN"; base64 -b 76 -i build/warmth-row.png; echo "PNG4-BASE64-END"
-      - name: Picture of the Automation page (brightness held by hand)
-        continue-on-error: true
-        env:
-          TZ: Asia/Riyadh
-          MP_SNAPSHOT_HEIGHT: "1500"
-        run: |
           HOLD=$(( $(date +%s) - 978307200 + 36720 ))   # Foundation dates count from 2001
           JSON='{"otherMacName":"MacBook Pro","kvmHotkey":true,"autoModeOn":false,"autoModeApps":{},"autoModeDefault":0,"powerNapOn":false,"powerNapSleep":false,"sleepIdleOn":true,"sleepIdleMinutes":15,"scheduleOn":true,"dayBrightness":100,"nightBrightness":60,"dayStartHour":7,"nightStartHour":17,"arrangeHotkeys":true,"brightnessHoldUntil":'$HOLD'}'
           defaults write com.hassan.monitorpilot settings -data "$(printf '%s' "$JSON" | xxd -p | tr -d '\n')"
-          build/MonitorPilot.app/Contents/MacOS/MonitorPilot snapshot Automation build/automation-page.png
-          echo "PNG2-BASE64-BEGIN"; base64 -b 76 -i build/automation-page.png; echo "PNG2-BASE64-END"
-          build/MonitorPilot.app/Contents/MacOS/MonitorPilot snapshot Controls build/controls-page.png
-          echo "PNG3-BASE64-BEGIN"; base64 -b 76 -i build/controls-page.png; echo "PNG3-BASE64-END"
+          build/MonitorPilot.app/Contents/MacOS/MonitorPilot warmth | tee build/warmth-report.txt
+          mkdir -p build/pages
+          for P in Panel Overview Controls Warmth Scenes Connections "Refresh rate" "USB map" Ethernet KVM Arrange Automation "All codes" Log; do
+            F="build/pages/${P// /-}.png"
+            MP_SNAPSHOT_HEIGHT=$([ "$P" = Warmth ] || [ "$P" = Automation ] && echo 1800 || echo 900) \
+              build/MonitorPilot.app/Contents/MacOS/MonitorPilot snapshot "$P" "$F" || continue
+            # Printed into the log, for readers who can't download artifacts.
+            echo "PNG-BEGIN ${P// /-}"; base64 -b 76 -i "$F"; echo "PNG-END"
+          done
       - name: Upload picture
         uses: actions/upload-artifact@v4
         with:
-          name: warmth-page-${{ github.sha }}
+          name: pages-${{ github.sha }}
           path: |
-            build/warmth-page.png
-            build/warmth-row.png
+            build/pages
             build/warmth-report.txt
           if-no-files-found: ignore
           retention-days: 14
