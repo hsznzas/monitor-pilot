@@ -545,36 +545,65 @@ struct InputNicknames: View {
     }
 }
 
+/// Scenes as tiles, like Philips Hue: the name, what it sets, Apply.
 struct ScenesTab: View {
     @EnvironmentObject var store: MonitorStore
     @State private var newName = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("A scene saves brightness, contrast, color, sharpness, volume and preset. One click brings them all back.")
-                .foregroundStyle(.secondary)
-            HStack {
-                TextField("Scene name (e.g. Night reading)", text: $newName)
-                Button("Save current as scene") {
-                    store.saveScene(named: newName.isEmpty ? "Scene \(store.scenes.count + 1)" : newName)
-                    newName = ""
-                }
-            }
-            List(store.scenes) { s in
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    VStack(alignment: .leading) {
-                        Text(s.name).bold()
-                        Text(s.values.sorted { $0.key < $1.key }.map { k, v in
-                            let c = UInt8(k, radix: 16) ?? 0
-                            return "\(VCPCatalog.info(c).name): \(store.name(code: c, value: v))"
-                        }.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary)
+                    TextField("Scene name (e.g. Night reading)", text: $newName)
+                        .textFieldStyle(.roundedBorder)
+                        .onSubmit(save)
+                    Button(action: save) { Label("Save current look", systemImage: "plus") }
+                        .buttonStyle(.borderedProminent)
+                }
+                if store.scenes.isEmpty {
+                    VStack(spacing: 8) {
+                        IconBadge(symbol: "square.stack.fill", tint: .purple, on: true, size: 44)
+                        Text("No scenes yet").font(.headline)
+                        Text("Set the monitor the way you like it, name it above, and save. A scene keeps brightness, contrast, colour, sharpness, volume and preset.")
+                            .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
                     }
-                    Spacer()
-                    Button("Apply") { store.apply(s) }
-                    Button(role: .destructive) { store.removeScene(s) } label: { Image(systemName: "trash") }
+                    .frame(maxWidth: .infinity).padding(28)
+                    .tileSurface()
+                } else {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 220), spacing: 10)], spacing: 10) {
+                        ForEach(store.scenes) { sc in card(sc) }
+                    }
+                    Text("Scenes also show in the menu bar panel. One that includes brightness counts as a brightness set by hand, so the schedule leaves it alone until its next change.")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
+    }
+
+    private func save() {
+        store.saveScene(named: newName.isEmpty ? "Scene \(store.scenes.count + 1)" : newName)
+        newName = ""
+    }
+
+    private func card(_ sc: Scene) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 9) {
+                IconBadge(symbol: "square.stack.fill", tint: .purple, on: true)
+                Text(sc.name).font(.headline).lineLimit(1)
+                Spacer()
+                Button(role: .destructive) { store.removeScene(sc) } label: { Image(systemName: "trash") }
+                    .buttonStyle(.borderless).help("Delete this scene")
+            }
+            Text(sc.values.sorted { $0.key < $1.key }.map { k, v in
+                let c = UInt8(k, radix: 16) ?? 0
+                return "\(VCPCatalog.info(c).name) \(store.name(code: c, value: v))"
+            }.joined(separator: " · "))
+                .font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                .frame(maxWidth: .infinity, minHeight: 30, alignment: .topLeading)
+            Button("Apply") { store.apply(sc) }.controlSize(.small)
+        }
+        .padding(12)
+        .tileSurface()
     }
 }
 

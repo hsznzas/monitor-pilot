@@ -18,6 +18,21 @@ struct KVMTab: View {
     var body: some View {
         let current = store.readings[0x60].map { $0.current & 0xFF }
         Form {
+            Section {
+                HStack(spacing: 10) {
+                    computerTile("This Mac", symbol: "macmini.fill", input: store.settings.thisMacInput, current: current)
+                    Button { store.toggleComputer() } label: {
+                        Image(systemName: "arrow.left.arrow.right").font(.title3.weight(.semibold))
+                            .frame(width: 44, height: 44)
+                            .background(Color.accentColor.gradient, in: Circle())
+                            .foregroundStyle(.white)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Switch computers (Option+\\)")
+                    .disabled(store.settings.otherMacInput == nil)
+                    computerTile(store.settings.otherMacName, symbol: "laptopcomputer", input: store.settings.otherMacInput, current: current)
+                }
+            }
             Section("Your two computers") {
                 inputPicker("This Mac is on", \.thisMacInput)
                 TextField("Other computer's name", text: $store.settings.otherMacName)
@@ -53,6 +68,23 @@ struct KVMTab: View {
             }
             Section("Input names") { InputNicknames() }
         }.formStyle(.grouped)
+    }
+}
+
+extension KVMTab {
+    /// One computer as a tile, lit while the monitor shows it.
+    func computerTile(_ name: String, symbol: String, input: Int?, current: Int?) -> some View {
+        let showing = input != nil && input == current
+        return VStack(spacing: 8) {
+            IconBadge(symbol: symbol, tint: .blue, on: showing, size: 40)
+            Text(name).font(.headline).lineLimit(1)
+            Text(input.map { store.name(code: 0x60, value: $0) } ?? "Input not set")
+                .font(.caption).foregroundStyle(.secondary)
+            StatusPill(text: showing ? "On screen" : "Waiting", color: showing ? .green : .gray)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 14)
+        .tileSurface(on: showing, tint: .blue)
     }
 }
 
