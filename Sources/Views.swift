@@ -333,9 +333,14 @@ struct MainWindow: View {
         } detail: {
             let p = page ?? .overview
             VStack(alignment: .leading, spacing: 0) {
+                // A grouped Form centres its sections in a column about 600 points wide, so on
+                // those pages the header sits in the same column.
                 PageHeader(page: p)
+                    .frame(maxWidth: p.usesForm ? 600 : .infinity)
+                    .frame(maxWidth: .infinity, alignment: p.usesForm ? .center : .leading)
                     .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, p.usesForm ? 0 : 12)
                 detail(p)
+                    .scrollContentBackground(p.usesForm ? .hidden : .automatic)
                     .padding(.horizontal, p.usesForm ? 0 : 24)
                     .padding(.bottom, p.usesForm ? 0 : 20)
             }

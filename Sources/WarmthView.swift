@@ -68,6 +68,7 @@ struct WarmthScale: View {
 /// and four small tiles for the moments you reach for it (Darkroom, Movie, Pause, Darkest).
 struct WarmthRow: View {
     @EnvironmentObject var warmth: WarmthController
+    @State private var pauseChoices = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -94,16 +95,19 @@ struct WarmthRow: View {
                     if warmth.settings.disabledUntil != nil {
                         ControlTile(title: "Resume", symbol: "play.fill", tint: .green, on: true, compact: true) { warmth.resume() }
                     } else {
-                        Menu {
-                            Button("For an hour") { warmth.disableForAnHour() }
-                            Button("Until sunrise") { warmth.disableUntilSunrise() }
-                            if let name = warmth.frontAppName {
-                                Button("While \(name) is in front") { warmth.disableForFrontApp() }
+                        ControlTile(title: "Pause", symbol: "pause.fill", tint: .gray, on: false, compact: true) { pauseChoices = true }
+                            .popover(isPresented: $pauseChoices, arrowEdge: .bottom) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text("Pause Warmth").font(.headline).padding(.bottom, 2)
+                                    Button("For an hour") { pauseChoices = false; warmth.disableForAnHour() }
+                                    Button("Until sunrise") { pauseChoices = false; warmth.disableUntilSunrise() }
+                                    if let name = warmth.frontAppName {
+                                        Button("While \(name) is in front") { pauseChoices = false; warmth.disableForFrontApp() }
+                                    }
+                                }
+                                .buttonStyle(.borderless)
+                                .padding(12)
                             }
-                        } label: {
-                            TileFace(title: "Pause", symbol: "pause.fill", tint: .gray, compact: true)
-                        }
-                        .menuStyle(.borderlessButton).menuIndicator(.hidden)
                     }
                     ControlTile(title: "Darkest", symbol: "moon.stars.fill", tint: .indigo, on: false, compact: true) { warmth.darkest() }
                 }
@@ -133,11 +137,9 @@ struct WarmthTab: View {
         Form {
             Section {
                 Toggle(isOn: Binding(get: { warmth.settings.on }, set: { warmth.setOn($0) })) {
-                    VStack(alignment: .leading) {
-                        Text("Warm the screen after sunset").font(.headline)
-                        Text("Like f.lux: normal colours by day, warm light at night, warmest at bedtime.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+                    SettingLabel(title: "Warm the screen after sunset",
+                                 detail: "Normal colours by day, warm light at night, warmest at bedtime.",
+                                 symbol: "sun.horizon.fill", tint: .orange)
                 }.toggleStyle(.switch)
                 HStack(spacing: 12) {
                     WarmthSwatch(kelvin: warmth.target.kelvin, darkroom: warmth.target.darkroom, dim: max(warmth.target.dim, 0.3))
