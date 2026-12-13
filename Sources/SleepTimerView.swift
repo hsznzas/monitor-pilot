@@ -8,22 +8,30 @@ struct SleepTimerSection: View {
     static let onChoices = [60, 120, 180, 240, 300, 360, 480, 600, 720]
 
     var body: some View {
-        Section("Sleep timer") {
-            Toggle("Sleep when nobody uses this Mac", isOn: $store.settings.idleSleepOn)
-            Picker("After", selection: $store.settings.idleSleepMinutes) {
-                ForEach(choices(Self.idleChoices, store.settings.idleSleepMinutes), id: \.self) {
-                    Text(SleepTimer.duration($0) + " without keyboard or mouse").tag($0)
+        Section {
+            Toggle(isOn: $store.settings.idleSleepOn) {
+                SettingLabel(title: "Sleep when nobody uses this Mac", detail: "Counts only while the monitor shows this Mac.",
+                             symbol: "moon.zzz.fill", tint: .indigo)
+            }
+            if store.settings.idleSleepOn {
+                Picker("After", selection: $store.settings.idleSleepMinutes) {
+                    ForEach(choices(Self.idleChoices, store.settings.idleSleepMinutes), id: \.self) {
+                        Text(SleepTimer.duration($0) + " without keyboard or mouse").tag($0)
+                    }
                 }
-            }.disabled(!store.settings.idleSleepOn)
+            }
 
-            Toggle("Sleep after the monitor has been on for a while", isOn: $store.settings.onTimerOn)
-                .onChange(of: store.settings.onTimerOn) { store.sleepTimer?.restartClock() }
-            Picker("After", selection: $store.settings.onTimerMinutes) {
-                ForEach(choices(Self.onChoices, store.settings.onTimerMinutes), id: \.self) {
-                    Text(SleepTimer.duration($0) + " on").tag($0)
-                }
-            }.disabled(!store.settings.onTimerOn)
+            Toggle(isOn: $store.settings.onTimerOn) {
+                SettingLabel(title: "Sleep after the monitor has been on for a while", detail: "With a 1-minute warning and a \u{201C}1 more hour\u{201D} button.",
+                             symbol: "hourglass", tint: .purple)
+            }
+            .onChange(of: store.settings.onTimerOn) { store.sleepTimer?.restartClock() }
             if store.settings.onTimerOn {
+                Picker("After", selection: $store.settings.onTimerMinutes) {
+                    ForEach(choices(Self.onChoices, store.settings.onTimerMinutes), id: \.self) {
+                        Text(SleepTimer.duration($0) + " on").tag($0)
+                    }
+                }
                 TimelineView(.periodic(from: .now, by: 30)) { _ in
                     Text(countdown).font(.caption).foregroundStyle(.secondary)
                 }
@@ -33,9 +41,9 @@ struct SleepTimerSection: View {
                 Button("Try it now") { store.sleepTimer?.goToSleep(.manual) }
                 Text("Touch the keyboard or mouse to wake it.").font(.caption).foregroundStyle(.secondary)
             }
-            Text("Only works while the monitor shows this Mac, so it never turns off the screen while you use the \(store.settings.otherMacName). The hours count from when the monitor last came on, or last woke. You get a 1-minute warning first. A video or call that is playing keeps it awake.")
+            Text("It never turns off the screen while you use the \(store.settings.otherMacName), and both timers start over when the monitor comes back to this Mac. A video or call that is playing keeps it awake.")
                 .font(.caption).foregroundStyle(.secondary)
-        }
+        } header: { SectionHeader(title: "Sleep timer", symbol: "moon.zzz") }
     }
 
     private var countdown: String {

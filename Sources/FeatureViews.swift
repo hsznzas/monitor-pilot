@@ -86,51 +86,52 @@ struct AutomationTab: View {
 
     var body: some View {
         Form {
-            Section("Auto Mode: switch color preset per app") {
-                Toggle("Turn on Auto Mode", isOn: $store.settings.autoModeOn)
-                Picker("All other apps", selection: $store.settings.autoModeDefault) {
-                    ForEach(presets, id: \.self) { Text(store.name(code: 0xE2, value: $0)).tag($0) }
-                }
-                ForEach(store.settings.autoModeApps.keys.sorted(), id: \.self) { bundle in
-                    HStack {
-                        Text(appName(bundle)).frame(width: 180, alignment: .leading)
-                        Picker("", selection: Binding(get: { store.settings.autoModeApps[bundle] ?? 0 },
-                                                      set: { store.settings.autoModeApps[bundle] = $0 })) {
-                            ForEach(presets, id: \.self) { Text(store.name(code: 0xE2, value: $0)).tag($0) }
-                        }
-                        Button(role: .destructive) { store.settings.autoModeApps[bundle] = nil } label: { Image(systemName: "minus.circle") }
-                    }
-                }
-                Menu("Add a running app") {
-                    ForEach(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }, id: \.processIdentifier) { app in
-                        Button(app.localizedName ?? "?") {
-                            if let b = app.bundleIdentifier { store.settings.autoModeApps[b] = store.settings.autoModeDefault }
-                        }
-                    }
-                }
-                Text("Name the preset numbers in the All codes tab after you try them on the monitor.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Power Nap: when the screen saver starts") {
-                Toggle("Turn on Power Nap", isOn: $store.settings.powerNapOn)
-                Picker("Action", selection: $store.settings.powerNapSleep) {
-                    Text("Dim brightness to 0").tag(false)
-                    Text("Put monitor to sleep").tag(true)
-                }.pickerStyle(.segmented)
-            }
+            scheduleSection
             SleepTimerSection()
-            Section("Brightness schedule") {
-                Toggle("Turn on schedule", isOn: $store.settings.scheduleOn)
-                    .onChange(of: store.settings.scheduleOn) { store.automation?.resumeSchedule() }
-                Stepper("Day starts at \(store.settings.dayStartHour):00", value: $store.settings.dayStartHour, in: 0...23)
-                Stepper("Night starts at \(store.settings.nightStartHour):00", value: $store.settings.nightStartHour, in: 0...23)
-                HStack { Text("Day brightness"); Slider(value: intBinding(\.dayBrightness), in: 0...100); Text("\(store.settings.dayBrightness)").monospacedDigit() }
-                HStack { Text("Night brightness"); Slider(value: intBinding(\.nightBrightness), in: 0...100); Text("\(store.settings.nightBrightness)").monospacedDigit() }
-                ScheduleHoldNote()
-                Text("Switches on the hour you set, not at sunset. A brightness you set by hand (the slider, a scene, or the monitor's own buttons) stays until the next day or night start, then the schedule takes over again.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section("Backup") {
+            Section {
+                Toggle(isOn: $store.settings.powerNapOn) {
+                    SettingLabel(title: "Power Nap", detail: "When this Mac's screen saver starts. Skipped while the monitor shows the other computer.",
+                                 symbol: "powersleep", tint: .teal)
+                }
+                if store.settings.powerNapOn {
+                    Picker("Action", selection: $store.settings.powerNapSleep) {
+                        Text("Dim brightness to 0").tag(false)
+                        Text("Put monitor to sleep").tag(true)
+                    }.pickerStyle(.segmented)
+                }
+            } header: { SectionHeader(title: "Screen saver", symbol: "sparkles.tv") }
+            Section {
+                Toggle(isOn: $store.settings.autoModeOn) {
+                    SettingLabel(title: "Auto Mode", detail: "Switch the monitor's colour preset by the app in front.",
+                                 symbol: "app.badge.checkmark", tint: .blue)
+                }
+                if store.settings.autoModeOn {
+                    Picker("All other apps", selection: $store.settings.autoModeDefault) {
+                        ForEach(presets, id: \.self) { Text(store.name(code: 0xE2, value: $0)).tag($0) }
+                    }
+                    ForEach(store.settings.autoModeApps.keys.sorted(), id: \.self) { bundle in
+                        HStack {
+                            Text(appName(bundle)).frame(width: 180, alignment: .leading)
+                            Picker("", selection: Binding(get: { store.settings.autoModeApps[bundle] ?? 0 },
+                                                          set: { store.settings.autoModeApps[bundle] = $0 })) {
+                                ForEach(presets, id: \.self) { Text(store.name(code: 0xE2, value: $0)).tag($0) }
+                            }
+                            Button(role: .destructive) { store.settings.autoModeApps[bundle] = nil } label: { Image(systemName: "minus.circle") }
+                                .buttonStyle(.borderless)
+                        }
+                    }
+                    Menu("Add a running app") {
+                        ForEach(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }, id: \.processIdentifier) { app in
+                            Button(app.localizedName ?? "?") {
+                                if let b = app.bundleIdentifier { store.settings.autoModeApps[b] = store.settings.autoModeDefault }
+                            }
+                        }
+                    }.fixedSize()
+                    Text("Name the preset numbers in the All codes tab after you try them on the monitor.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            } header: { SectionHeader(title: "Per app", symbol: "square.grid.2x2") }
+            Section {
                 HStack {
                     Button("Copy all settings") {
                         NSPasteboard.general.clearContents()
@@ -143,8 +144,52 @@ struct AutomationTab: View {
                     }
                 }
                 Text("Use this to copy your setup to the \(store.settings.otherMacName).").font(.caption).foregroundStyle(.secondary)
-            }
+            } header: { SectionHeader(title: "Backup", symbol: "externaldrive") }
         }.formStyle(.grouped)
+    }
+
+    /// Hatch-style: the state now, then a card each for day and night with the level on the right.
+    private var scheduleSection: some View {
+        Section {
+            Toggle(isOn: $store.settings.scheduleOn) {
+                SettingLabel(title: "Brightness schedule", detail: "One brightness by day, another by night, switching on the hour you set.",
+                             symbol: "sun.max.fill", tint: .yellow)
+            }
+            .onChange(of: store.settings.scheduleOn) { store.automation?.resumeSchedule() }
+            if store.settings.scheduleOn {
+                TimelineView(.periodic(from: .now, by: 60)) { ctx in
+                    let sched = store.settings.brightnessSchedule
+                    let day = ScheduleRules.isDay(at: ctx.date, sched)
+                    HStack(spacing: 8) {
+                        StatusPill(text: (day ? "Day" : "Night") + " · \(ScheduleRules.target(at: ctx.date, sched))%", color: day ? .yellow : .indigo)
+                        if let next = ScheduleRules.nextChange(after: ctx.date, sched) {
+                            Text("\(day ? "Night" : "Day") brightness \(next.brightness)% at \(next.at.formatted(date: .omitted, time: .shortened))")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                periodRow("Daytime", symbol: "sun.max.fill", tint: .yellow, hour: $store.settings.dayStartHour, level: \.dayBrightness)
+                periodRow("Night", symbol: "moon.fill", tint: .indigo, hour: $store.settings.nightStartHour, level: \.nightBrightness)
+                ScheduleHoldNote()
+                Text("It follows the clock, not the sun. A brightness you set by hand (the slider, a scene, or the monitor's own buttons) stays until the next day or night start.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        } header: { SectionHeader(title: "Brightness", symbol: "sun.max") }
+    }
+
+    private func periodRow(_ title: String, symbol: String, tint: Color, hour: Binding<Int>, level: WritableKeyPath<PilotSettings, Int>) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Image(systemName: symbol).foregroundStyle(tint)
+                Text("\(title) brightness")
+                Spacer()
+                Text("\(store.settings[keyPath: level])%").font(.body.weight(.semibold)).monospacedDigit()
+            }
+            Slider(value: intBinding(level), in: 0...100)
+            Stepper("Starts at \(hour.wrappedValue):00", value: hour, in: 0...23)
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 2)
     }
 
     func intBinding(_ key: WritableKeyPath<PilotSettings, Int>) -> Binding<Double> {

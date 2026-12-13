@@ -64,54 +64,61 @@ struct WarmthScale: View {
     }
 }
 
-/// Compact Warmth controls for the menu bar panel.
+/// Warmth in the menu bar panel: a Control Center module with its state, the colour slider,
+/// and four small tiles for the moments you reach for it (Darkroom, Movie, Pause, Darkest).
 struct WarmthRow: View {
     @EnvironmentObject var warmth: WarmthController
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Toggle(isOn: Binding(get: { warmth.settings.on }, set: { warmth.setOn($0) })) {
-                    Label("Warmth", systemImage: "sun.horizon")
-                }.toggleStyle(.switch)
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 9) {
+                IconBadge(symbol: "sun.horizon.fill", tint: .orange, on: warmth.settings.on)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Warmth").font(.callout.weight(.semibold))
+                    Text(warmth.settings.on ? warmth.statusLine : "Off").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
                 Spacer()
                 WarmthSwatch(kelvin: warmth.target.kelvin, darkroom: warmth.target.darkroom, dim: max(warmth.target.dim, 0.3))
                     .frame(width: 22, height: 14)
+                Toggle("Warmth", isOn: Binding(get: { warmth.settings.on }, set: { warmth.setOn($0) }))
+                    .toggleStyle(.switch).labelsHidden().controlSize(.small)
             }
-            WarmthNowSlider()
+            WarmthNowSlider(showTitle: false)
             if warmth.settings.on {
-                Text(warmth.statusLine).font(.caption).foregroundStyle(.secondary)
-                if !warmth.isHeld, let next = warmth.nextLine { Text(next).font(.caption2).foregroundStyle(.secondary) }
+                if !warmth.isHeld, let next = warmth.nextLine {
+                    Text(next).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
                 HStack(spacing: 6) {
-                    Button(warmth.settings.darkroom ? "Darkroom ✓" : "Darkroom") { warmth.toggleDarkroom() }
-                    Button(warmth.settings.movieUntil != nil ? "Movie ✓" : "Movie") { warmth.toggleMovie() }
+                    ControlTile(title: "Darkroom", symbol: "eye.fill", tint: .red, on: warmth.settings.darkroom, compact: true) { warmth.toggleDarkroom() }
+                    ControlTile(title: "Movie", symbol: "film.fill", tint: .purple, on: warmth.settings.movieUntil != nil, compact: true) { warmth.toggleMovie() }
                     if warmth.settings.disabledUntil != nil {
-                        Button("Resume") { warmth.resume() }
+                        ControlTile(title: "Resume", symbol: "play.fill", tint: .green, on: true, compact: true) { warmth.resume() }
                     } else {
-                        Menu("Pause") {
+                        Menu {
                             Button("For an hour") { warmth.disableForAnHour() }
                             Button("Until sunrise") { warmth.disableUntilSunrise() }
                             if let name = warmth.frontAppName {
                                 Button("While \(name) is in front") { warmth.disableForFrontApp() }
                             }
-                        }.fixedSize()
+                        } label: {
+                            TileFace(title: "Pause", symbol: "pause.fill", tint: .gray, compact: true)
+                        }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden)
                     }
-                    Button("Darkest") { warmth.darkest() }
-                }.controlSize(.small)
+                    ControlTile(title: "Darkest", symbol: "moon.stars.fill", tint: .indigo, on: false, compact: true) { warmth.darkest() }
+                }
                 if warmth.settings.dim < 0.995 {
                     // Only once Darkest or the dim shortcut has lowered it, so it is never
                     // mistaken for the colour slider. 100% puts the light back.
-                    HStack(spacing: 6) {
-                        Text("Dimmed").font(.caption).frame(width: 44, alignment: .leading)
-                        Image(systemName: "sun.min").font(.caption).foregroundStyle(.secondary)
-                        Slider(value: Binding(get: { warmth.settings.dim }, set: { warmth.settings.dim = WarmthRules.clampDim($0) }),
-                               in: WarmthRules.dimRange)
-                        Image(systemName: "sun.max").font(.caption).foregroundStyle(.secondary)
-                        Text("\(Int((warmth.settings.dim * 100).rounded()))%").font(.caption).monospacedDigit().frame(width: 44, alignment: .trailing)
-                    }
+                    WideSlider(title: "Dimmed", symbol: "sun.min.fill",
+                               value: Binding(get: { (warmth.settings.dim - WarmthRules.dimRange.lowerBound) / (1 - WarmthRules.dimRange.lowerBound) },
+                                              set: { warmth.settings.dim = WarmthRules.clampDim(WarmthRules.dimRange.lowerBound + $0 * (1 - WarmthRules.dimRange.lowerBound)) }),
+                               label: "\(Int((warmth.settings.dim * 100).rounded()))%")
                 }
             }
         }
+        .padding(10)
+        .tileSurface()
     }
 }
 
